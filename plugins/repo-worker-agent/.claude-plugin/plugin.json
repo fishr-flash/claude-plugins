@@ -1,0 +1,5 @@
+{
+  "name": "repo-worker-agent",
+  "version": "0.1.0",
+  "description": "Specialized agent for software repository operations."
+}

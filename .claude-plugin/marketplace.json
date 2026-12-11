@@ -6,5 +6,16 @@
   "metadata": {
     "description": "Custom Claude extensions: plugins, Agent Skills, subagents and hooks."
   },
-  "plugins": []
+  "plugins": [
+    {
+      "name": "repo-worker-agent",
+      "source": "./plugins/repo-worker-agent",
+      "description": "Specialized agent for software repository operations."
+    },
+    {
+      "name": "skill-logger",
+      "source": "./plugins/skill-logger",
+      "description": "Logs every skill invocation to ~/.claude/skill-calls.log"
+    }
+  ]
 }
