@@ -1,0 +1,10 @@
+{
+  "name": "fishr-flash-plugins",
+  "owner": {
+    "name": "fishr-flash"
+  },
+  "metadata": {
+    "description": "Custom Claude extensions: plugins, Agent Skills, subagents and hooks."
+  },
+  "plugins": []
+}
