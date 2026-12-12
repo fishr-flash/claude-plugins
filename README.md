@@ -30,6 +30,7 @@ claude-plugins/
 │       └── SKILL.md          # + scripts/, references/, assets/ при необходимости
 ├── scripts/                  # служебные скрипты репозитория
 ├── CLAUDE.md                 # инструкции для Claude Code в этом репозитории
+├── CONTRIBUTING.md           # правила разработки
 └── README.md
 ```
 
@@ -49,29 +50,11 @@ claude-plugins/
 /plugin install <plugin-name>@fishr-flash-plugins
 ```
 
-Локальная разработка без установки:
+## Участие в разработке
 
-```bash
-claude --plugin-dir ./plugins/<plugin-name>
-```
-
-## Разработка
-
-```bash
-claude plugin init <name>            # создать заготовку плагина (затем перенести в plugins/)
-claude plugin validate ./plugins/<name>
-claude plugin validate .             # проверить marketplace.json
-claude plugin tag ./plugins/<name>   # тег <name>--v<version> для релиза
-```
-
-После добавления плагина зарегистрируйте его в `.claude-plugin/marketplace.json`:
-
-```json
-{ "name": "<plugin-name>", "source": "./plugins/<plugin-name>", "description": "..." }
-```
-
-Самостоятельный skill упаковывается в ZIP из папки `skills/<name>/`
-(архивы в репозиторий не коммитятся).
+- [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки, требования к experimental
+  и release-компонентам, требования Claude Directory, команды и чек-лист релиза.
+- [CLAUDE.md](CLAUDE.md) — правила работы Claude Code в этом репозитории.
 
 ## Документация Anthropic
 
