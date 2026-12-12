@@ -1,4 +1,0 @@
-{
-  "name": "skill-logger",
-  "description": "Logs every skill invocation to ~/.claude/skill-calls.log"
-}
