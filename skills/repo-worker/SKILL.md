@@ -1,6 +1,6 @@
 ---
 name: repo-worker
-description: Use when the user asks to create, prepare, configure, or explore a software repository, including their own projects and third-party repositories.
+description: Use when creating a user-owned repository or importing a third-party repository into an isolated environment.
 ---
 
 # Repo Worker
