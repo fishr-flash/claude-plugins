@@ -29,7 +29,8 @@ claude-plugins/
 │   └── <skill-name>/
 │       └── SKILL.md          # + scripts/, references/, assets/ при необходимости
 ├── scripts/                  # служебные скрипты репозитория
-├── CLAUDE.md                 # инструкции для Claude Code в этом репозитории
+├── AGENTS.md                 # правила для агентов в этом репозитории
+├── CLAUDE.md                 # подключает AGENTS.md для Claude Code
 ├── CONTRIBUTING.md           # правила разработки
 └── README.md
 ```
@@ -54,7 +55,8 @@ claude-plugins/
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки, требования к experimental
   и release-компонентам, требования Claude Directory, команды и чек-лист релиза.
-- [CLAUDE.md](CLAUDE.md) — правила работы Claude Code в этом репозитории.
+- [AGENTS.md](AGENTS.md) — правила работы агентов в этом репозитории
+  ([CLAUDE.md](CLAUDE.md) подключает его для Claude Code).
 
 ## Документация Anthropic
 
