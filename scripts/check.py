@@ -41,7 +41,6 @@ HOME_RE = re.compile(r"expanduser\(|Path\.home\(|environ(?:\.get)?\(\s*[\"']HOME
                      r"|\$\{?HOME\b|[\"']~/")
 CLAUDE_DIR_RE = re.compile(r"\.claude\b")
 CLAUDE_VERSION_RE = re.compile(r"Claude Code\s+v?\d+\.\d+\.\d+")
-ONLY_WHEN_RE = re.compile(r"^\s*use\s+(this\s+(skill|agent|command)\s+)?when\b", re.I)
 
 STATUSES = ("experimental", "release")
 TARGETS = ("claude-code", "claude-ai", "api")
@@ -495,9 +494,6 @@ class Checker:
                              f"description длиннее {MAX_DESCRIPTION} символов ({len(d)})")
                 if c.kind == "skill" and XML_RE.search(d):
                     self.add(ERROR, "description.xml", c.path, "description содержит XML-теги")
-                if ONLY_WHEN_RE.match(d):
-                    self.add(WARN, "description.only-when", c.path,
-                             "description начинается с 'Use when' — не сказано, что делает компонент")
                 if not self.is_copy(c):
                     seen.setdefault(" ".join(d.lower().split()), []).append(c)
             if c.kind == "skill":

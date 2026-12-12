@@ -543,10 +543,11 @@ class MetadataTest(RepoCase):
         self.assertTrue(any("agents/greeter.md" in p for p in paths), paths)
         self.assertTrue(any("skills/tidy" in p for p in paths), paths)
 
-    def test_description_only_when_is_warning(self):
+    def test_description_with_only_use_when_is_allowed(self):
         self.edit("skills/tidy/SKILL.md", "Tidies Markdown tables and lists. Use when",
                   "Use when")
-        self.assertRule("description.only-when", level="WARN", path_part="skills/tidy")
+        found = [f for f in self.findings() if f["rule"].startswith("description.")]
+        self.assertEqual(found, [])
 
     def test_metadata_values_must_be_strings(self):
         for value in ("1", "true", "null", "[a, b]", "\n    x: y"):
