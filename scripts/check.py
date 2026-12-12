@@ -33,6 +33,14 @@ STATUS_RE = re.compile(r"^Статус:\s*(\S+)\s*$", re.M)
 XML_RE = re.compile(r"</?[A-Za-z][^>]*>")
 REQUIRE_RE = re.compile(r"^(skill|agent|command|bin|pkg):([A-Za-z0-9._+-]+)$")
 REFERENCE_RE = re.compile(r"`([a-z0-9-]+):([a-z0-9-]+)`")
+# Хук, влияющий на поведение Claude (CONTRIBUTING, раздел 4): поля вывода или код 2.
+BEHAVIOUR_RE = re.compile(r"additionalContext|systemMessage|permissionDecision|[\"']decision[\"']"
+                          r"|exit\(\s*2\s*\)|\bexit\s+2\b")
+# Обращение к домашнему каталогу пользователя.
+HOME_RE = re.compile(r"expanduser\(|Path\.home\(|environ(?:\.get)?\(\s*[\"']HOME|environ\[\s*[\"']HOME"
+                     r"|\$\{?HOME\b|[\"']~/")
+CLAUDE_DIR_RE = re.compile(r"\.claude\b")
+CLAUDE_VERSION_RE = re.compile(r"Claude Code\s+v?\d+\.\d+\.\d+")
 ONLY_WHEN_RE = re.compile(r"^\s*use\s+(this\s+(skill|agent|command)\s+)?when\b", re.I)
 
 STATUSES = ("experimental", "release")
@@ -561,21 +569,75 @@ class Checker:
     # ------------------------------------------------------------------ документация
     def check_docs(self):
         for p in self.plugins.values():
-            if p.readme is None:
-                self.add(ERROR, "readme.missing", p.path, "нет README.md плагина")
-                self.add(ERROR, "status.missing", p.path, "нет README.md с меткой статуса")
-                continue
-            headings = {h.strip() for h in re.findall(r"^##\s+(.+?)\s*$", p.readme, re.M)}
             need = list(SECTIONS_ALWAYS)
-            if p.skills or p.agents or p.commands:
+            affects = any(BEHAVIOUR_RE.search(self.read_quiet(f)) for f in self.hook_targets(p))
+            home = any(HOME_RE.search(self.read_quiet(f)) for f in self.script_files(p))
+            if p.skills or p.agents or p.commands or affects:
                 need.append(SECTION_BEHAVIOUR)
+            if affects or home:
+                need.append(SECTION_DISCLOSURE)
             if p.status == "release":
                 need += SECTIONS_RELEASE
                 if (p.path / "hooks/hooks.json").exists() or (p.path / "scripts").is_dir():
                     need.append(SECTION_DISCLOSURE)
-            for s in need:
-                if s not in headings:
-                    self.add(ERROR, "readme.section", p.path / "README.md", f"нет раздела '## {s}'")
+            need = list(dict.fromkeys(need))
+            if p.readme is None:
+                self.add(ERROR, "readme.missing", p.path,
+                         "нет README.md плагина; нужны разделы: " + ", ".join(f"'## {x}'" for x in need))
+                self.add(ERROR, "status.missing", p.path, "нет README.md с меткой статуса")
+                continue
+            headings = {h.strip() for h in re.findall(r"^##\s+(.+?)\s*$", p.readme, re.M)}
+            for x in need:
+                if x not in headings:
+                    self.add(ERROR, "readme.section", p.path / "README.md", f"нет раздела '## {x}'")
+
+    def read_quiet(self, path: Path) -> str:
+        """Текст файла для эвристик; ошибки чтения сообщают другие проверки."""
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return ""
+
+    def script_files(self, p: Plugin) -> list[Path]:
+        """Скрипты плагина: всё в scripts/ и файлы, которые вызывают хуки."""
+        files = {f for f in (p.path / "scripts").rglob("*")
+                 if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc"}
+        return sorted(files | set(self.hook_targets(p)))
+
+    def hook_targets(self, p: Plugin) -> list[Path]:
+        """Существующие файлы, вызываемые из hooks.json через ${CLAUDE_PLUGIN_ROOT}."""
+        try:
+            data = json.loads((p.path / "hooks/hooks.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        out = []
+        hooks = data.get("hooks") if isinstance(data, dict) else None
+        for groups in hooks.values() if isinstance(hooks, dict) else []:
+            for group in groups if isinstance(groups, list) else []:
+                for h in (group.get("hooks") or []) if isinstance(group, dict) else []:
+                    if not (isinstance(h, dict) and h.get("type") == "command"):
+                        continue
+                    try:
+                        tokens = shlex.split(str(h.get("command", "")))
+                    except ValueError:
+                        continue
+                    for t in tokens:
+                        if "${CLAUDE_PLUGIN_ROOT}" in t:
+                            rel = t.split("${CLAUDE_PLUGIN_ROOT}", 1)[1].lstrip("/")
+                            f = p.path / rel
+                            if ".." not in Path(rel).parts and f.is_file():
+                                out.append(f)
+        return sorted(set(out))
+
+    def check_claude_internals(self, p: Plugin):
+        """Чтение ~/.claude/ — зависимость с версией Claude Code (раздел 3)."""
+        users = [f for f in self.script_files(p)
+                 if HOME_RE.search(t := self.read_quiet(f)) and CLAUDE_DIR_RE.search(t)]
+        if users and not CLAUDE_VERSION_RE.search(self.readme_section(p, "Зависимости")):
+            names = ", ".join(self.rel(f) for f in users)
+            self.add(ERROR, "deps.claude-internal", p.path,
+                     f"скрипты используют ~/.claude/ ({names}), но в README '## Зависимости' "
+                     "нет версии 'Claude Code X.Y.Z', на которой это проверено")
 
     def readme_section(self, p: Plugin, title: str) -> str:
         m = re.search(rf"^##\s+{re.escape(title)}\s*$(.*?)(?=^##\s|\Z)", p.readme or "", re.M | re.S)
@@ -595,6 +657,7 @@ class Checker:
         for p in self.plugins.values():
             self.check_hooks(p)
             self.check_python(p.path, plugin=p)
+            self.check_claude_internals(p)
         for c in self.standalone.values():
             self.check_python(c.path.parent, skill=c)
 

@@ -845,6 +845,112 @@ class DependencyTest(RepoCase):
         self.assertRule("script.invalid", path_part="scripts/hello.py")
 
 
+# ---------------------------------------------------------------- влияние на поведение и данные
+
+class BehaviourAndDataTest(RepoCase):
+    """Раздел 4 CONTRIBUTING: «Влияние на поведение Claude и данные пользователя»."""
+
+    def setUp(self):
+        super().setUp()
+        # плагин только с хуком: требования к разделам задаёт сам хук
+        shutil.rmtree(self.plugin / "skills")
+        shutil.rmtree(self.plugin / "agents")
+        write(self.plugin / "README.md", PLUGIN_README.replace("## Проверка поведения", "## Прочее"))
+
+    def hook_script(self, text):
+        write(self.plugin / "scripts/hello.py", text)
+
+    def sections(self):
+        return {f["message"] for f in self.findings() if f["rule"] == "readme.section"}
+
+    def test_plain_hook_needs_no_disclosure(self):
+        self.assertEqual(self.sections(), set())
+
+    def test_context_hook_needs_disclosure_and_scenarios(self):
+        for marker in ("additionalContext", "systemMessage", "permissionDecision", '"decision"'):
+            self.hook_script(f'import json\nprint(json.dumps({{{marker if marker.startswith(chr(34)) else repr(marker)}: "x"}}))\n')
+            msgs = self.sections()
+            self.assertIn("нет раздела '## Поведение и данные'", msgs, marker)
+            self.assertIn("нет раздела '## Проверка поведения'", msgs, marker)
+
+    def test_blocking_hook_needs_disclosure(self):
+        self.hook_script("import sys\nsys.exit(2)\n")
+        self.assertIn("нет раздела '## Поведение и данные'", self.sections())
+
+    def test_disclosed_context_hook_is_clean(self):
+        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
+        write(self.plugin / "README.md", PLUGIN_README
+              + "\n## Поведение и данные\n\nДобавляет подсказку в контекст.\n")
+        self.assertEqual(self.sections(), set())
+
+    def test_marker_in_unrelated_script_is_ignored(self):
+        write(self.plugin / "scripts/notes.py", 'TEXT = "additionalContext"\n')
+        write(self.plugin / "tests/test_notes.py",
+              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'notes.py'\n")
+        self.assertNotIn("нет раздела '## Проверка поведения'", self.sections())
+
+    def test_home_access_needs_disclosure(self):
+        for code in ('import os\nP = os.path.expanduser("~/x.log")\n',
+                     "from pathlib import Path\nP = Path.home() / 'x'\n",
+                     'import os\nP = os.environ["HOME"]\n',
+                     'import os\nP = os.environ.get("HOME")\n'):
+            self.hook_script(code)
+            msgs = self.sections()
+            self.assertIn("нет раздела '## Поведение и данные'", msgs, code)
+            self.assertNotIn("нет раздела '## Проверка поведения'", msgs, code)
+
+    def test_home_access_in_any_plugin_script(self):
+        write(self.plugin / "scripts/util.py", 'import os\nP = os.path.expanduser("~")\n')
+        write(self.plugin / "tests/test_util.py",
+              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'util.py'\n")
+        self.assertIn("нет раздела '## Поведение и данные'", self.sections())
+
+    def test_home_access_in_tests_is_ignored(self):
+        write(self.plugin / "tests/test_env.py",
+              "import os, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n"
+              "        self.assertTrue(os.environ['HOME'])\n")
+        self.assertEqual(self.sections(), set())
+
+    def test_claude_internal_files_need_version(self):
+        self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude", "plugins")\n')
+        self.assertRule("deps.claude-internal", path_part="plugins/demo")
+        write(self.plugin / "README.md", PLUGIN_README.replace(
+            "Python 3.10+, только стандартная библиотека.",
+            "Python 3.10+, только стандартная библиотека. Читает ~/.claude/plugins (Claude Code)."))
+        self.assertRule("deps.claude-internal", path_part="plugins/demo")
+        write(self.plugin / "README.md", PLUGIN_README.replace(
+            "Python 3.10+, только стандартная библиотека.",
+            "Python 3.10+, только стандартная библиотека. Читает ~/.claude/plugins, "
+            "проверено на Claude Code 2.1.346."))
+        self.assertNoRule("deps.claude-internal")
+
+    def test_claude_internal_fstring_path(self):
+        self.hook_script('import os\nHOME = os.path.expanduser("~")\nP = f"{HOME}/.claude/skills"\n')
+        self.assertRule("deps.claude-internal", path_part="plugins/demo")
+
+    def test_project_claude_dir_is_not_internal(self):
+        self.hook_script('import sys\nP = sys.argv[1] + "/.claude/skills"\n')
+        self.assertNoRule("deps.claude-internal")
+
+    def test_missing_readme_lists_required_sections(self):
+        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
+        (self.plugin / "README.md").unlink()
+        msg = self.assertRule("readme.missing", path_part="plugins/demo")[0]["message"]
+        for section in ("Зависимости", "Тесты", "Проверка поведения", "Поведение и данные"):
+            self.assertIn(f"'## {section}'", msg)
+
+    def test_claude_internal_reported_without_readme(self):
+        self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude")\n')
+        (self.plugin / "README.md").unlink()
+        self.assertRule("deps.claude-internal", path_part="plugins/demo")
+
+    def test_release_still_requires_disclosure_for_any_hook(self):
+        self.make_release()
+        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Прочее")
+              .replace("## Проверка поведения", "## Прочее 2"))
+        self.assertIn("нет раздела '## Поведение и данные'", self.sections())
+
+
 # ---------------------------------------------------------------- тесты компонентов
 
 class ComponentTestsTest(RepoCase):
