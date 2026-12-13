@@ -48,10 +48,13 @@ MANIFEST_DIR_ALLOWED = {"plugin.json", "icon.png", "icon.jpg", "icon.jpeg"}
 FORBIDDEN = ("*.zip", ".env", ".env.*", "*.log", "CLAUDE.local.md")
 FORBIDDEN_PATHS = (".claude/settings.local.json",)
 
+# Разделы технической документации плагина docs/<name>.md (CONTRIBUTING, раздел 4).
 SECTIONS_ALWAYS = ("Зависимости", "Тесты")
 SECTION_BEHAVIOUR = "Проверка поведения"
 SECTIONS_RELEASE = ("Назначение", "Компоненты", "Установка")
+# Раздел README плагина: раскрытие поведения, которое Claude Directory ждёт в README.
 SECTION_DISCLOSURE = "Поведение и данные"
+DOCS_DIR = "docs"
 
 MAX_NAME, MAX_DESCRIPTION, MAX_BODY_LINES = 64, 1024, 500
 VALIDATOR_TIMEOUT = 120
@@ -221,6 +224,7 @@ class Plugin:
     agents: dict
     commands: dict
     label: str | None = None
+    doc: str | None = None   # техническая документация docs/<name>.md
 
 
 class Checker:
@@ -285,8 +289,10 @@ class Checker:
             readme = self.read(readme_file, "readme.missing") if readme_file.is_file() else None
             m = STATUS_RE.search(readme or "")
             status = m.group(1) if m and m.group(1) in STATUSES else "experimental"
+            doc_file = self.doc_path(d.name)
+            doc = self.read(doc_file, "docs.missing") if doc_file.is_file() else None
             plugin = Plugin(d.name, d, manifest, readme, status, {}, {}, {},
-                            m.group(1) if m else None)
+                            m.group(1) if m else None, doc)
             for s in sorted((d / "skills").glob("*/SKILL.md")):
                 plugin.skills[s.parent.name] = self.load_component("skill", s.parent.name, s, plugin)
             for a in sorted((d / "agents").glob("*.md")):
@@ -296,6 +302,9 @@ class Checker:
             self.plugins[d.name] = plugin
         for s in sorted((self.root / "skills").glob("*/SKILL.md")):
             self.standalone[s.parent.name] = self.load_component("skill", s.parent.name, s, None)
+
+    def doc_path(self, name: str) -> Path:
+        return self.root / DOCS_DIR / f"{name}.md"
 
     def components(self):
         for p in self.plugins.values():
@@ -564,28 +573,43 @@ class Checker:
 
     # ------------------------------------------------------------------ документация
     def check_docs(self):
+        """README плагина — сопроводительный документ, подробности — в docs/<name>.md."""
         for p in self.plugins.values():
             need = list(SECTIONS_ALWAYS)
+            readme_need = []
             affects = any(BEHAVIOUR_RE.search(self.read_quiet(f)) for f in self.hook_targets(p))
             home = any(HOME_RE.search(self.read_quiet(f)) for f in self.script_files(p))
             if p.skills or p.agents or p.commands or affects:
                 need.append(SECTION_BEHAVIOUR)
             if affects or home:
-                need.append(SECTION_DISCLOSURE)
+                readme_need.append(SECTION_DISCLOSURE)
             if p.status == "release":
                 need += SECTIONS_RELEASE
                 if (p.path / "hooks/hooks.json").exists() or (p.path / "scripts").is_dir():
-                    need.append(SECTION_DISCLOSURE)
+                    readme_need.append(SECTION_DISCLOSURE)
             need = list(dict.fromkeys(need))
+            readme_need = list(dict.fromkeys(readme_need))
+            doc_file = self.doc_path(p.name)
+            if p.doc is None:
+                self.add(ERROR, "docs.missing", p.path,
+                         f"нет технической документации {self.rel(doc_file)}; нужны разделы: "
+                         + ", ".join(f"'## {x}'" for x in need))
+            else:
+                self.require_sections(p.doc, need, doc_file, "docs.section")
             if p.readme is None:
+                extra = ("; нужны разделы: " + ", ".join(f"'## {x}'" for x in readme_need)
+                         if readme_need else "")
                 self.add(ERROR, "readme.missing", p.path,
-                         "нет README.md плагина; нужны разделы: " + ", ".join(f"'## {x}'" for x in need))
+                         "нет README.md плагина с меткой статуса и кратким описанием" + extra)
                 self.add(ERROR, "status.missing", p.path, "нет README.md с меткой статуса")
                 continue
-            headings = {h.strip() for h in re.findall(r"^##\s+(.+?)\s*$", p.readme, re.M)}
-            for x in need:
-                if x not in headings:
-                    self.add(ERROR, "readme.section", p.path / "README.md", f"нет раздела '## {x}'")
+            self.require_sections(p.readme, readme_need, p.path / "README.md", "readme.section")
+
+    def require_sections(self, text: str, need, path: Path, rule: str):
+        headings = {h.strip() for h in re.findall(r"^##\s+(.+?)\s*$", text, re.M)}
+        for x in need:
+            if x not in headings:
+                self.add(ERROR, rule, path, f"нет раздела '## {x}'")
 
     def read_quiet(self, path: Path) -> str:
         """Текст файла для эвристик; ошибки чтения сообщают другие проверки."""
@@ -629,14 +653,15 @@ class Checker:
         """Чтение ~/.claude/ — зависимость с версией Claude Code (раздел 3)."""
         users = [f for f in self.script_files(p)
                  if HOME_RE.search(t := self.read_quiet(f)) and CLAUDE_DIR_RE.search(t)]
-        if users and not CLAUDE_VERSION_RE.search(self.readme_section(p, "Зависимости")):
+        if users and not CLAUDE_VERSION_RE.search(self.doc_section(p, "Зависимости")):
             names = ", ".join(self.rel(f) for f in users)
             self.add(ERROR, "deps.claude-internal", p.path,
-                     f"скрипты используют ~/.claude/ ({names}), но в README '## Зависимости' "
-                     "нет версии 'Claude Code X.Y.Z', на которой это проверено")
+                     f"скрипты используют ~/.claude/ ({names}), но в {self.rel(self.doc_path(p.name))} "
+                     "'## Зависимости' нет версии 'Claude Code X.Y.Z', на которой это проверено")
 
-    def readme_section(self, p: Plugin, title: str) -> str:
-        m = re.search(rf"^##\s+{re.escape(title)}\s*$(.*?)(?=^##\s|\Z)", p.readme or "", re.M | re.S)
+    def doc_section(self, p: Plugin, title: str) -> str:
+        """Текст раздела технической документации плагина docs/<name>.md."""
+        m = re.search(rf"^##\s+{re.escape(title)}\s*$(.*?)(?=^##\s|\Z)", p.doc or "", re.M | re.S)
         return m.group(1) if m else ""
 
     # ------------------------------------------------------------------ зависимости
@@ -783,14 +808,15 @@ class Checker:
                     if top not in sys.stdlib_module_names and top not in local and top != "__future__":
                         packages.setdefault(top, f)
         if plugin is not None:
-            section = self.readme_section(plugin, "Зависимости")
-            if plugin.readme is not None and not re.search(r"python", section, re.I):
+            section = self.doc_section(plugin, "Зависимости")
+            where = f"{self.rel(self.doc_path(plugin.name))} '## Зависимости'"
+            if plugin.doc is not None and not re.search(r"python", section, re.I):
                 self.add(ERROR, "deps.undeclared", plugin.path,
-                         "в README '## Зависимости' не указан Python, хотя в плагине есть Python-скрипты")
+                         f"в {where} не указан Python, хотя в плагине есть Python-скрипты")
             for pkg, f in sorted(packages.items()):
-                if plugin.readme is not None and not re.search(rf"\b{re.escape(pkg)}\b", section):
+                if plugin.doc is not None and not re.search(rf"\b{re.escape(pkg)}\b", section):
                     self.add(ERROR, "deps.undeclared", plugin.path,
-                             f"пакет {pkg} ({self.rel(f)}) не указан в README '## Зависимости'")
+                             f"пакет {pkg} ({self.rel(f)}) не указан в {where}")
         elif skill is not None and skill.fields is not None:
             reqs = self.requires(skill)
             if not any(k == "bin" and re.match(r"^python", n) for k, n in reqs):

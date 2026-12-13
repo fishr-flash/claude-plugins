@@ -29,6 +29,7 @@ claude-plugins/
 │   └── <skill-name>/
 │       └── SKILL.md          # + scripts/, references/, assets/ при необходимости
 ├── scripts/                  # служебные скрипты репозитория
+├── docs/                     # проектная и техническая документация
 ├── AGENTS.md                 # правила для агентов в этом репозитории
 ├── CLAUDE.md                 # подключает AGENTS.md для Claude Code
 ├── CONTRIBUTING.md           # правила разработки
@@ -50,6 +51,11 @@ claude-plugins/
 /plugin marketplace add fishr-flash/claude-plugins
 /plugin install <plugin-name>@fishr-flash-plugins
 ```
+
+## Документация
+
+Проектная и техническая документация ведётся в `docs/`; точка входа —
+[docs/context.md](docs/context.md).
 
 ## Участие в разработке
 

@@ -68,6 +68,12 @@ PLUGIN_README = """
 
 Статус: experimental
 
+Демонстрационный плагин: приветствует пользователя.
+"""
+
+PLUGIN_DOC = """
+# demo
+
 ## Зависимости
 
 Python 3.10+, только стандартная библиотека.
@@ -85,6 +91,16 @@ RELEASE_README = """
 # demo
 
 Статус: release
+
+Демонстрационный плагин: приветствует пользователя.
+
+## Поведение и данные
+
+Хук печатает приветствие, ничего не записывает.
+"""
+
+RELEASE_DOC = """
+# demo
 
 ## Назначение
 
@@ -109,10 +125,6 @@ python3 -m unittest discover -s tests
 ## Проверка поведения
 
 Запрос «поздоровайся» — skill greet делегирует агенту greeter.
-
-## Поведение и данные
-
-Хук печатает приветствие, ничего не записывает.
 """
 
 
@@ -148,6 +160,7 @@ class RepoCase(unittest.TestCase):
         write(p / ".claude-plugin/plugin.json", json.dumps(
             {"name": "demo", "version": "0.1.0", "description": desc}, indent=2))
         write(p / "README.md", PLUGIN_README)
+        write(r / "docs/demo.md", PLUGIN_DOC)
         write(p / "skills/greet/SKILL.md", """
             ---
             name: greet
@@ -247,6 +260,10 @@ class RepoCase(unittest.TestCase):
     def plugin(self):
         return self.root / "plugins/demo"
 
+    @property
+    def doc(self):
+        return self.root / "docs/demo.md"
+
     def manifest(self, **changes):
         m = self.plugin / ".claude-plugin/plugin.json"
         data = json.loads(m.read_text())
@@ -273,6 +290,7 @@ class RepoCase(unittest.TestCase):
         self.manifest(**changes)
         self.marketplace(lambda d: d["plugins"][0].update(description=desc))
         write(self.plugin / "README.md", RELEASE_README)
+        write(self.doc, RELEASE_DOC)
 
 
 # ---------------------------------------------------------------- парсер
@@ -640,34 +658,62 @@ class MetadataTest(RepoCase):
 # ---------------------------------------------------------------- документация
 
 class DocsTest(RepoCase):
+    def test_sample_is_clean(self):
+        self.assertNoRule("readme.section")
+        self.assertNoRule("docs.section")
+        self.assertNoRule("docs.missing")
+
     def test_readme_missing(self):
         (self.plugin / "README.md").unlink()
         self.assertRule("readme.missing", path_part="plugins/demo")
 
-    def test_experimental_sections(self):
+    def test_doc_missing(self):
+        self.doc.unlink()
+        msg = self.assertRule("docs.missing", path_part="plugins/demo")[0]["message"]
+        self.assertIn("docs/demo.md", msg)
+        for section in ("Зависимости", "Тесты", "Проверка поведения"):
+            self.assertIn(f"'## {section}'", msg)
+
+    def test_experimental_sections_in_doc(self):
         for section in ("## Зависимости", "## Тесты", "## Проверка поведения"):
-            write(self.plugin / "README.md", PLUGIN_README.replace(section, "## Другое"))
-            hits = [f for f in self.findings() if f["rule"] == "readme.section"
+            write(self.doc, PLUGIN_DOC.replace(section, "## Другое"))
+            hits = [f for f in self.findings() if f["rule"] == "docs.section"
                     and section[3:] in f["message"]]
             self.assertTrue(hits, section)
+            self.assertEqual(hits[0]["path"], "docs/demo.md")
+
+    def test_readme_needs_no_detailed_sections(self):
+        write(self.plugin / "README.md", "# demo\n\nСтатус: experimental\n")
+        self.assertNoRule("readme.section")
+
+    def test_sections_in_readme_do_not_replace_doc(self):
+        write(self.plugin / "README.md", PLUGIN_README + PLUGIN_DOC.replace("# demo\n", ""))
+        write(self.doc, "# demo\n")
+        self.assertRule("docs.section", path_part="docs/demo.md")
 
     def test_behaviour_section_not_needed_without_skills_agents_commands(self):
         shutil.rmtree(self.plugin / "skills")
         shutil.rmtree(self.plugin / "agents")
-        write(self.plugin / "README.md", PLUGIN_README.replace("## Проверка поведения", "## Другое"))
-        self.assertNoRule("readme.section")
+        write(self.doc, PLUGIN_DOC.replace("## Проверка поведения", "## Другое"))
+        self.assertNoRule("docs.section")
 
     def test_release_sections(self):
         self.make_release()
         self.assertNoRule("readme.section")
-        for section in ("## Назначение", "## Компоненты", "## Установка", "## Поведение и данные"):
-            write(self.plugin / "README.md", RELEASE_README.replace(section, "## Другое"))
-            hits = [f for f in self.findings() if f["rule"] == "readme.section"
+        self.assertNoRule("docs.section")
+        for section in ("## Назначение", "## Компоненты", "## Установка"):
+            write(self.doc, RELEASE_DOC.replace(section, "## Другое"))
+            hits = [f for f in self.findings() if f["rule"] == "docs.section"
                     and section[3:] in f["message"]]
             self.assertTrue(hits, section)
+        write(self.doc, RELEASE_DOC)
+        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Другое"))
+        hits = [f for f in self.findings() if f["rule"] == "readme.section"
+                and "Поведение и данные" in f["message"]]
+        self.assertTrue(hits)
 
     def test_release_sections_not_required_for_experimental(self):
-        self.assertNoRule("readme.section")
+        self.assertNoRule("docs.section")
 
 
 # ---------------------------------------------------------------- зависимости
@@ -822,7 +868,7 @@ class DependencyTest(RepoCase):
         self.assertRule("hooks.invalid", path_part="hooks/hooks.json")
 
     def test_plugin_python_not_declared(self):
-        write(self.plugin / "README.md", PLUGIN_README.replace(
+        write(self.doc, PLUGIN_DOC.replace(
             "Python 3.10+, только стандартная библиотека.", "Нет."))
         self.assertRule("deps.undeclared", path_part="plugins/demo")
 
@@ -830,7 +876,7 @@ class DependencyTest(RepoCase):
         write(self.plugin / "scripts/hello.py", "import json\nimport requests\nfrom . import x\n")
         hits = self.assertRule("deps.undeclared", path_part="plugins/demo")
         self.assertTrue(any("requests" in h["message"] for h in hits))
-        write(self.plugin / "README.md", PLUGIN_README.replace(
+        write(self.doc, PLUGIN_DOC.replace(
             "только стандартная библиотека.", "пакет requests."))
         self.assertNoRule("deps.undeclared")
 
@@ -849,20 +895,28 @@ class DependencyTest(RepoCase):
 # ---------------------------------------------------------------- влияние на поведение и данные
 
 class BehaviourAndDataTest(RepoCase):
-    """Раздел 4 CONTRIBUTING: «Влияние на поведение Claude и данные пользователя»."""
+    """Раздел 4 CONTRIBUTING: «Влияние на поведение Claude и данные пользователя».
+
+    Раскрытие поведения — в README плагина, ручные сценарии и зависимости —
+    в технической документации docs/<name>.md.
+    """
+
+    DISCLOSURE = ("readme.section", "нет раздела '## Поведение и данные'")
+    SCENARIOS = ("docs.section", "нет раздела '## Проверка поведения'")
 
     def setUp(self):
         super().setUp()
         # плагин только с хуком: требования к разделам задаёт сам хук
         shutil.rmtree(self.plugin / "skills")
         shutil.rmtree(self.plugin / "agents")
-        write(self.plugin / "README.md", PLUGIN_README.replace("## Проверка поведения", "## Прочее"))
+        write(self.doc, PLUGIN_DOC.replace("## Проверка поведения", "## Прочее"))
 
     def hook_script(self, text):
         write(self.plugin / "scripts/hello.py", text)
 
     def sections(self):
-        return {f["message"] for f in self.findings() if f["rule"] == "readme.section"}
+        return {(f["rule"], f["message"]) for f in self.findings()
+                if f["rule"] in ("readme.section", "docs.section")}
 
     def test_plain_hook_needs_no_disclosure(self):
         self.assertEqual(self.sections(), set())
@@ -870,25 +924,31 @@ class BehaviourAndDataTest(RepoCase):
     def test_context_hook_needs_disclosure_and_scenarios(self):
         for marker in ("additionalContext", "systemMessage", "permissionDecision", '"decision"'):
             self.hook_script(f'import json\nprint(json.dumps({{{marker if marker.startswith(chr(34)) else repr(marker)}: "x"}}))\n')
-            msgs = self.sections()
-            self.assertIn("нет раздела '## Поведение и данные'", msgs, marker)
-            self.assertIn("нет раздела '## Проверка поведения'", msgs, marker)
+            found = self.sections()
+            self.assertIn(self.DISCLOSURE, found, marker)
+            self.assertIn(self.SCENARIOS, found, marker)
 
     def test_blocking_hook_needs_disclosure(self):
         self.hook_script("import sys\nsys.exit(2)\n")
-        self.assertIn("нет раздела '## Поведение и данные'", self.sections())
+        self.assertIn(self.DISCLOSURE, self.sections())
 
     def test_disclosed_context_hook_is_clean(self):
         self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
         write(self.plugin / "README.md", PLUGIN_README
               + "\n## Поведение и данные\n\nДобавляет подсказку в контекст.\n")
+        write(self.doc, PLUGIN_DOC)
         self.assertEqual(self.sections(), set())
+
+    def test_disclosure_in_doc_does_not_replace_readme(self):
+        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
+        write(self.doc, PLUGIN_DOC + "\n## Поведение и данные\n\nДобавляет подсказку в контекст.\n")
+        self.assertIn(self.DISCLOSURE, self.sections())
 
     def test_marker_in_unrelated_script_is_ignored(self):
         write(self.plugin / "scripts/notes.py", 'TEXT = "additionalContext"\n')
         write(self.plugin / "tests/test_notes.py",
               "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'notes.py'\n")
-        self.assertNotIn("нет раздела '## Проверка поведения'", self.sections())
+        self.assertNotIn(self.SCENARIOS, self.sections())
 
     def test_home_access_needs_disclosure(self):
         for code in ('import os\nP = os.path.expanduser("~/x.log")\n',
@@ -896,15 +956,15 @@ class BehaviourAndDataTest(RepoCase):
                      'import os\nP = os.environ["HOME"]\n',
                      'import os\nP = os.environ.get("HOME")\n'):
             self.hook_script(code)
-            msgs = self.sections()
-            self.assertIn("нет раздела '## Поведение и данные'", msgs, code)
-            self.assertNotIn("нет раздела '## Проверка поведения'", msgs, code)
+            found = self.sections()
+            self.assertIn(self.DISCLOSURE, found, code)
+            self.assertNotIn(self.SCENARIOS, found, code)
 
     def test_home_access_in_any_plugin_script(self):
         write(self.plugin / "scripts/util.py", 'import os\nP = os.path.expanduser("~")\n')
         write(self.plugin / "tests/test_util.py",
               "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'util.py'\n")
-        self.assertIn("нет раздела '## Поведение и данные'", self.sections())
+        self.assertIn(self.DISCLOSURE, self.sections())
 
     def test_home_access_in_tests_is_ignored(self):
         write(self.plugin / "tests/test_env.py",
@@ -914,16 +974,23 @@ class BehaviourAndDataTest(RepoCase):
 
     def test_claude_internal_files_need_version(self):
         self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude", "plugins")\n')
-        self.assertRule("deps.claude-internal", path_part="plugins/demo")
-        write(self.plugin / "README.md", PLUGIN_README.replace(
+        hits = self.assertRule("deps.claude-internal", path_part="plugins/demo")
+        self.assertIn("docs/demo.md", hits[0]["message"])
+        write(self.doc, PLUGIN_DOC.replace(
             "Python 3.10+, только стандартная библиотека.",
             "Python 3.10+, только стандартная библиотека. Читает ~/.claude/plugins (Claude Code)."))
         self.assertRule("deps.claude-internal", path_part="plugins/demo")
-        write(self.plugin / "README.md", PLUGIN_README.replace(
+        write(self.doc, PLUGIN_DOC.replace(
             "Python 3.10+, только стандартная библиотека.",
             "Python 3.10+, только стандартная библиотека. Читает ~/.claude/plugins, "
             "проверено на Claude Code 2.1.346."))
         self.assertNoRule("deps.claude-internal")
+
+    def test_claude_version_in_readme_does_not_count(self):
+        self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude", "plugins")\n')
+        write(self.plugin / "README.md", PLUGIN_README
+              + "\n## Зависимости\n\nЧитает ~/.claude/plugins, проверено на Claude Code 2.1.346.\n")
+        self.assertRule("deps.claude-internal", path_part="plugins/demo")
 
     def test_claude_internal_fstring_path(self):
         self.hook_script('import os\nHOME = os.path.expanduser("~")\nP = f"{HOME}/.claude/skills"\n')
@@ -933,23 +1000,25 @@ class BehaviourAndDataTest(RepoCase):
         self.hook_script('import sys\nP = sys.argv[1] + "/.claude/skills"\n')
         self.assertNoRule("deps.claude-internal")
 
-    def test_missing_readme_lists_required_sections(self):
+    def test_missing_files_list_required_sections(self):
         self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
         (self.plugin / "README.md").unlink()
+        self.doc.unlink()
         msg = self.assertRule("readme.missing", path_part="plugins/demo")[0]["message"]
-        for section in ("Зависимости", "Тесты", "Проверка поведения", "Поведение и данные"):
+        self.assertIn("'## Поведение и данные'", msg)
+        msg = self.assertRule("docs.missing", path_part="plugins/demo")[0]["message"]
+        for section in ("Зависимости", "Тесты", "Проверка поведения"):
             self.assertIn(f"'## {section}'", msg)
 
-    def test_claude_internal_reported_without_readme(self):
+    def test_claude_internal_reported_without_doc(self):
         self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude")\n')
-        (self.plugin / "README.md").unlink()
+        self.doc.unlink()
         self.assertRule("deps.claude-internal", path_part="plugins/demo")
 
     def test_release_still_requires_disclosure_for_any_hook(self):
         self.make_release()
-        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Прочее")
-              .replace("## Проверка поведения", "## Прочее 2"))
-        self.assertIn("нет раздела '## Поведение и данные'", self.sections())
+        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Прочее"))
+        self.assertIn(self.DISCLOSURE, self.sections())
 
 
 # ---------------------------------------------------------------- тесты компонентов
