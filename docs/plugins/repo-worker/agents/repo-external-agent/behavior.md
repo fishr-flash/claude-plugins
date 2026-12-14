@@ -7,6 +7,5 @@ Subagent маршрута импорта стороннего репозитор
 Заглушка: не выполняет действий и возвращает маркер `REPO_EXTERNAL_AGENT_READY`.
 Инструменты: `Glob`.
 
-Инструкции Subagent определяет его исполняемый промпт
-[`repo-external-agent.md`](../../../../../plugins/repo-worker/agents/repo-external-agent.md); этот документ
-описывает поведение, но не задаёт его.
+Документ определяет ожидаемое поведение Subagent; инструкции исполнения содержит его
+исполняемый промпт [`repo-external-agent.md`](../../../../../plugins/repo-worker/agents/repo-external-agent.md).
