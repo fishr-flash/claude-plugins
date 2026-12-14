@@ -1,47 +1,19 @@
 # claude-plugins
 
-Monorepo для разработки, хранения, тестирования и распространения
-пользовательских расширений Claude: **Plugins**, **Agent Skills**,
-**Subagents**, **Hooks** и вспомогательных скриптов.
+`claude-plugins` — monorepo пользовательских расширений Claude: **Plugins**,
+**Agent Skills**, **Subagents**, **Hooks** и вспомогательных скриптов. Репозиторий
+одновременно является **маркетплейсом плагинов Claude Code** `fishr-flash-plugins`.
 
-Репозиторий одновременно является **маркетплейсом плагинов Claude Code**
-(`.claude-plugin/marketplace.json`): каждый плагин развивается, версионируется
-и устанавливается независимо.
+## Назначение
 
-## Структура
+Разработка, хранение, тестирование и распространение пользовательских расширений
+Claude.
 
-```
-claude-plugins/
-├── .claude-plugin/
-│   └── marketplace.json      # каталог плагинов этого репозитория
-├── plugins/                  # плагины Claude Code — единица распространения
-│   └── <plugin-name>/
-│       ├── .claude-plugin/
-│       │   └── plugin.json   # манифест (name, version, description)
-│       ├── skills/<skill>/SKILL.md
-│       ├── agents/<agent>.md # subagents
-│       ├── commands/<cmd>.md # slash-команды
-│       ├── hooks/hooks.json  # hooks
-│       ├── scripts/          # скрипты, вызываемые хуками
-│       ├── tests/            # тесты плагина
-│       └── README.md
-├── skills/                   # самостоятельные Agent Skills
-│   └── <skill-name>/
-│       └── SKILL.md          # + scripts/, references/, assets/ при необходимости
-├── scripts/                  # служебные скрипты репозитория
-├── docs/                     # проектная и техническая документация
-├── AGENTS.md                 # правила для агентов в этом репозитории
-├── CLAUDE.md                 # подключает AGENTS.md для Claude Code
-├── CONTRIBUTING.md           # правила разработки
-└── README.md
-```
+## Принцип решения
 
-| Компонент | Где лежит | Как распространяется |
-|-----------|-----------|----------------------|
-| Plugin    | `plugins/<name>/` | маркетплейс Claude Code |
-| Agent Skill | `plugins/<name>/skills/` или `skills/<name>/` | в составе плагина или ZIP-архивом (claude.ai, API) |
-| Subagent  | `plugins/<name>/agents/` | в составе плагина |
-| Hook      | `plugins/<name>/hooks/hooks.json` + `scripts/` | в составе плагина |
+Расширения разрабатываются и проверяются по единым правилам в одном репозитории,
+а распространяются независимо друг от друга: каждый плагин устанавливается через
+маркетплейс отдельно, самостоятельные Agent Skills — отдельно или в составе плагинов.
 
 ## Использование
 
@@ -52,15 +24,14 @@ claude-plugins/
 /plugin install <plugin-name>@fishr-flash-plugins
 ```
 
+Плагины и skills проекта перечислены в
+[технической документации](docs/documentation.md#plugins).
+
 ## Документация
 
-Проектная и техническая документация ведётся в `docs/`; точка входа —
-[docs/context.md](docs/context.md).
-
-## Участие в разработке
-
-- [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки, требования к experimental
-  и release-компонентам, проверки, команды и чек-лист релиза.
+- [docs/context.md](docs/context.md) — точка входа в проектную и техническую
+  документацию; устройство проекта — в [docs/documentation.md](docs/documentation.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки.
 - [AGENTS.md](AGENTS.md) — правила работы агентов в этом репозитории
   ([CLAUDE.md](CLAUDE.md) подключает его для Claude Code).
 

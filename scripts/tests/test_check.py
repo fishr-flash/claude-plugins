@@ -173,6 +173,7 @@ class RepoCase(unittest.TestCase):
 
             Delegate to `demo:greeter`.
             """)
+        write(p / "skills/greet/README.md", "# greet\n\nПриветствует пользователя.\n")
         write(p / "agents/greeter.md", """
             ---
             name: greeter
@@ -213,6 +214,7 @@ class RepoCase(unittest.TestCase):
 
             Align tables.
             """)
+        write(r / "skills/tidy/README.md", "# tidy\n\nПриводит в порядок Markdown.\n")
 
     # --- запуск ---
     def env(self):
@@ -696,11 +698,24 @@ class DocsTest(RepoCase):
         self.make_release()
         self.assertNoRule("readme.section")
         self.assertNoRule("docs.section")
-        for section in ("## Назначение", "## Компоненты", "## Установка"):
-            write(self.doc, RELEASE_DOC.replace(section, "## Другое"))
-            hits = [f for f in self.findings() if f["rule"] == "docs.section"
-                    and section[3:] in f["message"]]
-            self.assertTrue(hits, section)
+        write(self.doc, RELEASE_DOC.replace("## Компоненты", "## Другое"))
+        hits = [f for f in self.findings() if f["rule"] == "docs.section"
+                and "Компоненты" in f["message"]]
+        self.assertTrue(hits)
+
+    def test_release_doc_needs_no_readme_sections(self):
+        # Назначение и порядок работы принадлежат README, а не docs/<name>.md.
+        self.make_release()
+        doc = RELEASE_DOC.replace("## Назначение", "## Другое").replace("## Установка", "## Прочее")
+        write(self.doc, doc)
+        self.assertNoRule("docs.section")
+
+    def test_skill_readme_missing(self):
+        for skill in (self.plugin / "skills/greet", self.root / "skills/tidy"):
+            (skill / "README.md").unlink()
+        hits = self.assertRule("readme.missing")
+        paths = {f["path"] for f in hits}
+        self.assertEqual(paths, {"plugins/demo/skills/greet", "skills/tidy"}, hits)
 
     def test_release_sections_not_required_for_experimental(self):
         self.assertNoRule("docs.section")

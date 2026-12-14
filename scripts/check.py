@@ -51,7 +51,8 @@ FORBIDDEN_PATHS = (".claude/settings.local.json",)
 # Разделы технической документации плагина docs/<name>.md (CONTRIBUTING, раздел 4).
 SECTIONS_ALWAYS = ("Зависимости", "Тесты")
 SECTION_BEHAVIOUR = "Проверка поведения"
-SECTIONS_RELEASE = ("Назначение", "Компоненты", "Установка")
+# Назначение и порядок работы принадлежат README сущности, а не docs/<name>.md.
+SECTIONS_RELEASE = ("Компоненты",)
 # Раздел README плагина: раскрытие поведения и доступа к данным пользователя (раздел 4).
 SECTION_DISCLOSURE = "Поведение и данные"
 DOCS_DIR = "docs"
@@ -564,7 +565,10 @@ class Checker:
 
     # ------------------------------------------------------------------ документация
     def check_docs(self):
-        """README плагина — сопроводительный документ, подробности — в docs/<name>.md."""
+        """README плагинов и skills, техническая документация плагинов docs/<name>.md."""
+        for c in self.components():
+            if c.kind == "skill" and not (c.path.parent / "README.md").is_file():
+                self.add(ERROR, "readme.missing", c.path.parent, "нет README.md skill")
         for p in self.plugins.values():
             need = list(SECTIONS_ALWAYS)
             readme_need = []

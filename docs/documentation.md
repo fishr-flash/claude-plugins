@@ -1,7 +1,7 @@
 # Техническая документация проекта
 
-Что представляет собой проект и какую задачу он решает, описано в
-[концепции проекта](concept.md).
+Что представляет собой проект, какую задачу он решает и каким образом, описано
+в [README проекта](../README.md).
 
 ## Архитектура проекта
 
@@ -15,18 +15,16 @@
 | Инструменты репозитория | `scripts/` | Проверка компонентов на соответствие правилам разработки. |
 | Документация | `docs/` | Проектная и техническая документация; см. [регламент](project-organization.md#организация-документации). |
 
-Структура каталогов репозитория приведена в [README.md](../README.md#структура).
-Размещение, состав и требования к компонентам определяет
-[CONTRIBUTING.md](../CONTRIBUTING.md).
-
-Техническая документация отдельного плагина ведётся в собственном документе
-`docs/<name>.md`; этот документ ссылается на неё и не повторяет описание компонентов.
+Структуру каталогов, размещение, состав и требования к компонентам определяет
+[CONTRIBUTING.md](../CONTRIBUTING.md#4-общие-требования-experimental-и-release).
+Техническая документация отдельного плагина — по
+[CONTRIBUTING.md, «Документация плагина»](../CONTRIBUTING.md#документация-плагина).
 
 ## Plugins
 
-| Plugin | Документация |
-| --- | --- |
-| Repo Worker (`repo-worker`) | [repo-worker.md](repo-worker.md) |
+| Plugin | README | Документация |
+| --- | --- | --- |
+| Repo Worker (`repo-worker`) | [README](../plugins/repo-worker/README.md) | [repo-worker.md](repo-worker.md) |
 
 ## Skills
 
@@ -34,6 +32,6 @@
 
 Skills в составе плагинов:
 
-| Skill | Plugin | Документация |
-| --- | --- | --- |
-| `repo-worker` | `repo-worker` | [repo-worker.md](repo-worker.md#skill-repo-worker) |
+| Skill | Plugin | README | Документация |
+| --- | --- | --- | --- |
+| `repo-worker` | `repo-worker` | [README](../plugins/repo-worker/skills/repo-worker/README.md) | [repo-worker.md](repo-worker.md#skill-repo-worker) |
