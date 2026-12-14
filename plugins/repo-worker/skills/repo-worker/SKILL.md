@@ -1,6 +1,6 @@
 ---
 name: repo-worker
-description: Use when creating a user-owned repository or importing a third-party repository into an isolated environment.
+description: Use when creating a new user-owned repository or importing a third-party repository into an isolated environment.
 metadata:
   requires: agent:repo-own-agent, agent:repo-external-agent
 ---
@@ -14,11 +14,16 @@ Do not perform the repository task yourself.
 
 | The task concerns | Subagent |
 |---|---|
-| a repository the user owns: creating it or working on it | `repo-worker:repo-own-agent` |
+| creating a new repository that the user will own | `repo-worker:repo-own-agent` |
 | a third-party repository: importing it into an isolated environment | `repo-worker:repo-external-agent` |
 
-If it is unclear whether the repository belongs to the user, or the task needs both
-routes, ask the user which case applies before delegating. Do not guess.
+Work on an existing repository the user owns is out of scope: do not delegate it.
+Tell the user that this skill only creates new repositories for the user and imports
+third-party repositories into an isolated environment.
+
+If it is unclear whether the repository belongs to the user, whether a new repository
+is to be created, or the task needs both routes, ask the user which case applies
+before delegating. Do not guess.
 
 ## Delegate
 

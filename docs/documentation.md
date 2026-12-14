@@ -9,29 +9,30 @@
 
 | Часть | Расположение | Роль |
 | --- | --- | --- |
-| Маркетплейс | `.claude-plugin/marketplace.json` | Каталог плагинов репозитория для установки в Claude Code. |
-| Plugins | `plugins/<name>/` | Независимые единицы распространения; каждый плагин версионируется и устанавливается отдельно. |
-| Самостоятельные Agent Skills | `skills/<name>/` | Skills, распространяемые отдельно от плагинов или включаемые в несколько плагинов. |
+| Маркетплейс | `.claude-plugin/marketplace.json` | Каталог Plugins репозитория для установки в Claude Code. |
+| Plugins | `plugins/<name>/` | Независимые компоненты; каждый Plugin версионируется и устанавливается отдельно. |
+| Самостоятельные Skills | `skills/<name>/` | Skills, используемые отдельно от Plugins или включаемые в несколько Plugins. |
 | Инструменты репозитория | `scripts/` | Проверка компонентов на соответствие правилам разработки. |
 | Документация | `docs/` | Проектная и техническая документация; см. [регламент](project-organization.md#организация-документации). |
 
 Структуру каталогов, размещение, состав и требования к компонентам определяет
 [CONTRIBUTING.md](../CONTRIBUTING.md#4-общие-требования-experimental-и-release).
-Техническая документация отдельного плагина — по
-[CONTRIBUTING.md, «Документация плагина»](../CONTRIBUTING.md#документация-плагина).
+Размещение технической документации — по разделу
+[«Структура технической документации»](project-organization.md#структура-технической-документации)
+регламента.
 
 ## Plugins
 
-| Plugin | README | Документация |
+| Plugin | README | Техническая документация |
 | --- | --- | --- |
-| Repo Worker (`repo-worker`) | [README](../plugins/repo-worker/README.md) | [repo-worker.md](repo-worker.md) |
+| `repo-worker` | [README](../plugins/repo-worker/README.md) | [plugins/repo-worker/](plugins/repo-worker/architecture.md) |
 
 ## Skills
 
-Самостоятельных Agent Skills в `skills/` сейчас нет.
+Самостоятельных Skills в `skills/` сейчас нет.
 
-Skills в составе плагинов:
+Skills в составе Plugins:
 
-| Skill | Plugin | README | Документация |
+| Skill | Plugin | README | Техническая документация |
 | --- | --- | --- | --- |
-| `repo-worker` | `repo-worker` | [README](../plugins/repo-worker/skills/repo-worker/README.md) | [repo-worker.md](repo-worker.md#skill-repo-worker) |
+| `repo-worker` | `repo-worker` | [README](../plugins/repo-worker/skills/repo-worker/README.md) | [поведение](plugins/repo-worker/skills/repo-worker/behavior.md) |

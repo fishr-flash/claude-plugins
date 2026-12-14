@@ -1,5 +1,5 @@
 {
   "name": "repo-worker",
-  "version": "0.2.2",
-  "description": "Experimental: Routes repository tasks through the repo-worker skill to stub subagents for user-owned and third-party repositories; the stubs only return readiness markers."
+  "version": "0.3.0",
+  "description": "Experimental: Routes requests to create a new user-owned repository or to import a third-party repository into an isolated environment through the repo-worker skill to stub subagents; the stubs only return readiness markers."
 }

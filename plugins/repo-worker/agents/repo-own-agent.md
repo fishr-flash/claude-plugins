@@ -1,6 +1,6 @@
 ---
 name: repo-own-agent
-description: Use only when the repo-worker skill delegates a task about a repository the user owns. Experimental stub that returns a readiness marker and performs no actions.
+description: Use only when the repo-worker skill delegates creating a new repository that the user will own. Experimental stub that returns a readiness marker and performs no actions.
 model: inherit
 tools: Glob
 ---
