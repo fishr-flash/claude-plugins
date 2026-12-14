@@ -14,6 +14,7 @@
 
 ## Техническая документация
 
+- [Концепция проекта](concept.md)
 - [Техническая документация проекта](documentation.md)
   - [Архитектура проекта](documentation.md#архитектура-проекта)
   - [Plugins](documentation.md#plugins)

@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Правила поведения агентов (Claude Code и других) в репозитории `claude-plugins`;
-`CLAUDE.md` только подключает этот файл. Назначение проекта — в
-[docs/documentation.md](docs/documentation.md#назначение-проекта), обзор — в
+`CLAUDE.md` только подключает этот файл. Концепция проекта — в
+[docs/concept.md](docs/concept.md), обзор — в
 [README.md](README.md), правила разработки — в [CONTRIBUTING.md](CONTRIBUTING.md),
 точка входа в проектную документацию — [docs/context.md](docs/context.md).
 
