@@ -3,7 +3,7 @@
 
 Запускает штатный валидатор `claude plugin validate --json` (с временным HOME,
 без учётных данных) и дополняет его проверками стандартов проекта
-(раздел 5.4 CONTRIBUTING.md). Только стандартная библиотека Python 3.10+.
+(раздел 5.3 CONTRIBUTING.md). Только стандартная библиотека Python 3.10+.
 
 Коды выхода: 0 — ошибок нет, 1 — есть ошибки, 2 — проверку нельзя выполнить.
 """
@@ -52,7 +52,7 @@ FORBIDDEN_PATHS = (".claude/settings.local.json",)
 SECTIONS_ALWAYS = ("Зависимости", "Тесты")
 SECTION_BEHAVIOUR = "Проверка поведения"
 SECTIONS_RELEASE = ("Назначение", "Компоненты", "Установка")
-# Раздел README плагина: раскрытие поведения, которое Claude Directory ждёт в README.
+# Раздел README плагина: раскрытие поведения и доступа к данным пользователя (раздел 4).
 SECTION_DISCLOSURE = "Поведение и данные"
 DOCS_DIR = "docs"
 
@@ -322,10 +322,9 @@ class Checker:
     # ------------------------------------------------------------------ валидатор
     def validate(self):
         for p in self.plugins.values():
-            args = ["--profile", "directory"] if p.status == "release" else []
-            report = self.run_validator(p.path, args)
+            report = self.run_validator(p.path, [])
             if report is not None:
-                self.report_findings(report, p.path, p.path, directory=p.status == "release")
+                self.report_findings(report, p.path, p.path)
         market = self.root / ".claude-plugin/marketplace.json"
         if market.is_file():
             report = self.run_validator(self.root, [])
@@ -370,12 +369,11 @@ class Checker:
             return None
         return report
 
-    def report_findings(self, report, label, base: Path, skip_plugin_entries=False, map_to=None,
-                        directory=False):
+    def report_findings(self, report, label, base: Path, skip_plugin_entries=False, map_to=None):
         """Переносит отчёт валидатора в находки.
 
-        Проверки каталога (directory) учитываются только при --profile directory:
-        валидатор показывает их и без профиля, но для experimental они не обязательны.
+        Находки каталога (поле directory отчёта) не учитываются: требования,
+        обусловленные только публикацией в Claude Directory, проект не предъявляет.
         """
         before = len(self.findings)
         base = Path(base).resolve()
@@ -409,16 +407,9 @@ class Checker:
                         continue
                     msg = f"{p}: {item.get('message', '')}" if p else str(item.get("message", ""))
                     self.add(level, rule, path, msg)
-        directory = report.get("directory") if directory else None
-        if isinstance(directory, dict):
-            for f in directory.get("findings") or []:
-                level = ERROR if f.get("blocking") or f.get("severity") == "error" else WARN
-                self.add(level, "validator.directory", label,
-                         f"{f.get('code', '')}: {f.get('message', '')}")
         new_errors = any(f.level == ERROR for f in self.findings[before:])
         if report.get("success") is False and not new_errors:
-            reason = (directory or {}).get("failure") if isinstance(directory, dict) else None
-            self.add(ERROR, "validator.failed", label, reason or "валидатор сообщил о неудаче")
+            self.add(ERROR, "validator.failed", label, "валидатор сообщил о неудаче")
 
     # ------------------------------------------------------------------ структура
     def check_structure(self):
@@ -585,8 +576,6 @@ class Checker:
                 readme_need.append(SECTION_DISCLOSURE)
             if p.status == "release":
                 need += SECTIONS_RELEASE
-                if (p.path / "hooks/hooks.json").exists() or (p.path / "scripts").is_dir():
-                    readme_need.append(SECTION_DISCLOSURE)
             need = list(dict.fromkeys(need))
             readme_need = list(dict.fromkeys(readme_need))
             doc_file = self.doc_path(p.name)
@@ -868,7 +857,7 @@ class Checker:
             tail = "\n".join((r.stderr or r.stdout).strip().splitlines()[-15:])
             self.add(ERROR, "tests.failed", label, f"модульные тесты не прошли (код {r.returncode}):\n{tail}")
 
-    # ------------------------------------------------------------------ запреты и release
+    # ------------------------------------------------------------------ запреты
     def check_forbidden(self):
         files = None
         if shutil.which("git"):
@@ -887,17 +876,6 @@ class Checker:
                     any(rel == fp or rel.endswith("/" + fp) for fp in FORBIDDEN_PATHS):
                 self.add(ERROR, "forbidden.file", self.root / rel, "файл не должен попадать в репозиторий")
 
-    def check_release(self):
-        for p in self.plugins.values():
-            if p.status != "release" or p.manifest is None:
-                continue
-            if not p.manifest.get("author"):
-                self.add(ERROR, "release.author", p.path, "для release нужен author в plugin.json")
-            net = p.manifest.get("network")
-            if not (isinstance(net, dict) and isinstance(net.get("hosts"), list)):
-                self.add(ERROR, "release.network", p.path,
-                         "для release нужен network.hosts в plugin.json (пустой список, если сети нет)")
-
     # ------------------------------------------------------------------ запуск
     def run(self) -> list[Finding]:
         self.collect()
@@ -908,7 +886,6 @@ class Checker:
         self.check_dependencies()
         self.check_tests()
         self.check_forbidden()
-        self.check_release()
         unique = sorted(set(self.findings), key=lambda f: (f.path, f.rule, f.message))
         return unique
 

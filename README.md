@@ -60,7 +60,7 @@ claude-plugins/
 ## Участие в разработке
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки, требования к experimental
-  и release-компонентам, требования Claude Directory, команды и чек-лист релиза.
+  и release-компонентам, проверки, команды и чек-лист релиза.
 - [AGENTS.md](AGENTS.md) — правила работы агентов в этом репозитории
   ([CLAUDE.md](CLAUDE.md) подключает его для Claude Code).
 

@@ -280,14 +280,9 @@ class RepoCase(unittest.TestCase):
         mutate(data)
         m.write_text(json.dumps(data))
 
-    def make_release(self, author=True, network=True):
+    def make_release(self):
         desc = "Demo plugin that greets the user."
-        changes = {"version": "1.0.0", "description": desc}
-        if author:
-            changes["author"] = {"name": "tester"}
-        if network:
-            changes["network"] = {"hosts": []}
-        self.manifest(**changes)
+        self.manifest(version="1.0.0", description=desc)
         self.marketplace(lambda d: d["plugins"][0].update(description=desc))
         write(self.plugin / "README.md", RELEASE_README)
         write(self.doc, RELEASE_DOC)
@@ -706,11 +701,6 @@ class DocsTest(RepoCase):
             hits = [f for f in self.findings() if f["rule"] == "docs.section"
                     and section[3:] in f["message"]]
             self.assertTrue(hits, section)
-        write(self.doc, RELEASE_DOC)
-        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Другое"))
-        hits = [f for f in self.findings() if f["rule"] == "readme.section"
-                and "Поведение и данные" in f["message"]]
-        self.assertTrue(hits)
 
     def test_release_sections_not_required_for_experimental(self):
         self.assertNoRule("docs.section")
@@ -1015,8 +1005,15 @@ class BehaviourAndDataTest(RepoCase):
         self.doc.unlink()
         self.assertRule("deps.claude-internal", path_part="plugins/demo")
 
-    def test_release_still_requires_disclosure_for_any_hook(self):
+    def test_release_plain_hook_needs_no_disclosure(self):
+        # Раскрытие любых хуков и скриптов для release требовал только Claude Directory.
         self.make_release()
+        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Прочее"))
+        self.assertNotIn(self.DISCLOSURE, self.sections())
+
+    def test_release_context_hook_needs_disclosure(self):
+        self.make_release()
+        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
         write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Прочее"))
         self.assertIn(self.DISCLOSURE, self.sections())
 
@@ -1093,30 +1090,22 @@ class ReleaseTest(RepoCase):
         self.assertEqual([f for f in found if f["level"] == "ERROR"], [],
                          json.dumps(found, ensure_ascii=False, indent=1))
 
-    def test_release_requires_author(self):
-        self.make_release(author=False)
-        self.assertRule("release.author", path_part="plugins/demo")
-
-    def test_release_requires_network_hosts(self):
-        self.make_release(network=False)
-        self.assertRule("release.network", path_part="plugins/demo")
-
-    def test_experimental_does_not_require_release_fields(self):
+    def test_release_needs_no_directory_fields(self):
+        # author, network.hosts, лицензия и иконка — требования только Claude Directory.
+        self.make_release()
         rules = self.rules()
         self.assertNotIn("release.author", rules)
         self.assertNotIn("release.network", rules)
 
-    def test_validator_profile_depends_on_status(self):
-        self.run_check()
-        plugin_calls = [c for c in self.calls() if c["target"].endswith("plugins/demo")]
-        self.assertTrue(plugin_calls)
-        self.assertNotIn("--profile", plugin_calls[-1]["args"])
-        (self.bin / "calls.jsonl").unlink()
-        self.make_release()
-        self.run_check()
-        plugin_calls = [c for c in self.calls() if c["target"].endswith("plugins/demo")]
-        self.assertIn("--profile", plugin_calls[-1]["args"])
-        self.assertIn("directory", plugin_calls[-1]["args"])
+    def test_validator_profile_does_not_depend_on_status(self):
+        for release in (False, True):
+            if release:
+                (self.bin / "calls.jsonl").unlink()
+                self.make_release()
+            self.run_check()
+            plugin_calls = [c for c in self.calls() if c["target"].endswith("plugins/demo")]
+            self.assertTrue(plugin_calls)
+            self.assertNotIn("--profile", plugin_calls[-1]["args"])
 
 
 # ---------------------------------------------------------------- валидатор
@@ -1159,27 +1148,21 @@ class ValidatorTest(RepoCase):
         self.assertTrue(any("no author" in f["message"] and f["level"] == "WARN" for f in warn))
         self.assertTrue(any(f["path"] == "plugins/demo/agents/greeter.md" for f in warn), warn)
 
-    def test_directory_findings(self):
-        self.make_release()
-        self.fake(reports={"plugins/demo": {
-            "success": False, "manifest": {"errors": [], "warnings": []}, "contents": [],
-            "directory": {"findings": [
-                {"code": "LICENSE_MISSING", "severity": "error", "blocking": True,
-                 "file": "LICENSE", "message": "License missing"},
-                {"code": "ICON_MISSING", "severity": "warning", "blocking": False,
-                 "file": ".claude-plugin/plugin.json", "message": "No icon"}],
-                "failure": "would refuse"}}})
-        found = self.findings()
-        d = {f["message"]: f["level"] for f in found if f["rule"] == "validator.directory"}
-        self.assertEqual(d.get("LICENSE_MISSING: License missing"), "ERROR", found)
-        self.assertEqual(d.get("ICON_MISSING: No icon"), "WARN", found)
-
-    def test_directory_findings_ignored_for_experimental(self):
-        self.fake(reports={"plugins/demo": {
-            "success": True, "manifest": {"errors": [], "warnings": []}, "contents": [],
-            "directory": {"findings": [{"code": "LICENSE_MISSING", "severity": "error",
-                                        "blocking": True, "message": "License missing"}]}}})
-        self.assertNoRule("validator.directory")
+    def test_directory_findings_ignored(self):
+        report = {"success": True, "manifest": {"errors": [], "warnings": []}, "contents": [],
+                  "directory": {"findings": [
+                      {"code": "LICENSE_MISSING", "severity": "error", "blocking": True,
+                       "file": "LICENSE", "message": "License missing"},
+                      {"code": "ICON_MISSING", "severity": "warning", "blocking": False,
+                       "message": "No icon"}],
+                      "failure": "would refuse"}}
+        for release in (False, True):
+            if release:
+                self.make_release()
+            self.fake(reports={"plugins/demo": report})
+            found = self.findings()
+            self.assertFalse([f for f in found if f["rule"].startswith("validator.")],
+                             json.dumps(found, ensure_ascii=False, indent=1))
 
     def test_unsuccessful_report_without_details(self):
         self.fake(reports={"plugins/demo": {"success": False, "manifest": None,
