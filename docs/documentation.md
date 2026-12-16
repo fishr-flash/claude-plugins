@@ -11,12 +11,11 @@
 | --- | --- | --- |
 | Маркетплейс | `.claude-plugin/marketplace.json` | Каталог Plugins репозитория для установки в Claude Code. |
 | Plugins | `plugins/<name>/` | Независимые компоненты; каждый Plugin версионируется и устанавливается отдельно. |
-| Самостоятельные Skills | `skills/<name>/` | Skills, используемые отдельно от Plugins или включаемые в несколько Plugins. |
 | Инструменты репозитория | `scripts/` | Проверка компонентов на соответствие правилам разработки. |
 | Документация | `docs/` | Проектная и техническая документация; см. [«Организация документации»](#организация-документации). |
 
 Структуру каталогов, размещение, состав и требования к компонентам определяет
-[CONTRIBUTING.md](../CONTRIBUTING.md#4-общие-требования-experimental-и-release).
+[CONTRIBUTING.md](../CONTRIBUTING.md#1-структура).
 Размещение технической документации — по разделу
 [«Структура технической документации»](#структура-технической-документации).
 
@@ -27,10 +26,6 @@
 | `repo-worker` | [README](../plugins/repo-worker/README.md) | [plugins/repo-worker/](plugins/repo-worker/architecture.md) |
 
 ## Skills
-
-Самостоятельных Skills в `skills/` сейчас нет.
-
-Skills в составе Plugins:
 
 | Skill | Plugin | README | Техническая документация |
 | --- | --- | --- | --- |
@@ -90,7 +85,6 @@ Skills, Subagents, Hooks и их компоненты. Внутренние ин
 | Plugin | `docs/plugins/<plugin>/` |
 | Skill в составе Plugin | `docs/plugins/<plugin>/skills/<skill>/` |
 | Subagent в составе Plugin | `docs/plugins/<plugin>/agents/<agent>/` |
-| Самостоятельный Skill | `docs/skills/<skill>/` |
 
 ### Обязательные документы
 

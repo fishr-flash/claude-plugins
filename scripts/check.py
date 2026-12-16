@@ -43,13 +43,12 @@ CLAUDE_DIR_RE = re.compile(r"\.claude\b")
 CLAUDE_VERSION_RE = re.compile(r"Claude Code\s+v?\d+\.\d+\.\d+")
 
 STATUSES = ("experimental", "release")
-TARGETS = ("claude-code", "claude-ai", "api")
 MANIFEST_DIR_ALLOWED = {"plugin.json", "icon.png", "icon.jpg", "icon.jpeg"}
 FORBIDDEN = ("*.zip", ".env", ".env.*", "*.log", "CLAUDE.local.md")
 FORBIDDEN_PATHS = (".claude/settings.local.json",)
 
 # Обязательные документы технической документации (CONTRIBUTING, раздел 4,
-# «Документация Plugins и Skills»): docs/plugins/<plugin>/ и docs/skills/<skill>/.
+# «Документация Plugins и Skills»): docs/plugins/<plugin>/.
 DOC_DEPENDENCIES = "dependencies.md"
 DOCS_ALWAYS = (DOC_DEPENDENCIES, "testing.md")
 DOC_BEHAVIOUR = "behavior-checks.md"
@@ -57,7 +56,6 @@ DOCS_RELEASE = ("architecture.md",)
 # Раздел README Plugin: раскрытие поведения и доступа к данным пользователя (раздел 4).
 SECTION_DISCLOSURE = "Поведение и данные"
 DOCS_DIR = "docs"
-INTERNAL_SKILLS_DIR = ".claude/skills"
 
 MAX_NAME, MAX_DESCRIPTION, MAX_BODY_LINES = 64, 1024, 500
 VALIDATOR_TIMEOUT = 120
@@ -237,7 +235,6 @@ class Checker:
         self.test_timeout = test_timeout
         self.findings: list[Finding] = []
         self.plugins: dict[str, Plugin] = {}
-        self.standalone: dict[str, Component] = {}
 
     # --- общее ---
     def rel(self, path) -> str:
@@ -303,29 +300,16 @@ class Checker:
             for c in sorted((d / "commands").glob("*.md")):
                 plugin.commands[c.stem] = self.load_component("command", c.stem, c, plugin)
             self.plugins[d.name] = plugin
-        for s in sorted((self.root / "skills").glob("*/SKILL.md")):
-            self.standalone[s.parent.name] = self.load_component("skill", s.parent.name, s, None)
 
     def doc_dir(self, plugin: str) -> Path:
         """Каталог технической документации Plugin."""
         return self.root / DOCS_DIR / "plugins" / plugin
-
-    def skill_doc_dir(self, skill: str) -> Path:
-        """Каталог технической документации самостоятельного Skill."""
-        return self.root / DOCS_DIR / "skills" / skill
 
     def components(self):
         for p in self.plugins.values():
             yield from p.skills.values()
             yield from p.agents.values()
             yield from p.commands.values()
-        yield from self.standalone.values()
-
-    def is_copy(self, comp: Component) -> bool:
-        """Копия общего skill: в плагине, есть источник с тем же именем и он совпадает."""
-        src = self.standalone.get(comp.name)
-        return (comp.kind == "skill" and comp.plugin is not None and src is not None
-                and _same_tree(src.path.parent, comp.path.parent))
 
     # ------------------------------------------------------------------ валидатор
     def validate(self):
@@ -338,18 +322,6 @@ class Checker:
             report = self.run_validator(self.root, [])
             if report is not None:
                 self.report_findings(report, market, self.root, skip_plugin_entries=True)
-        if self.standalone:
-            tmp = Path(tempfile.mkdtemp(prefix="check-skills-"))
-            try:
-                shutil.copytree(self.root / "skills", tmp / "skills",
-                                ignore=shutil.ignore_patterns("__pycache__"))
-                report = self.run_validator(tmp, [], label=self.root / "skills")
-                if report is not None:
-                    self.report_findings(report, self.root / "skills", tmp.resolve(),
-                                         map_to=self.root)
-            finally:
-                shutil.rmtree(tmp, ignore_errors=True)
-
     def run_validator(self, target: Path, extra, label=None):
         label = label or target
         home = tempfile.mkdtemp(prefix="check-home-")
@@ -377,7 +349,7 @@ class Checker:
             return None
         return report
 
-    def report_findings(self, report, label, base: Path, skip_plugin_entries=False, map_to=None):
+    def report_findings(self, report, label, base: Path, skip_plugin_entries=False):
         """Переносит отчёт валидатора в находки.
 
         Находки каталога (поле directory отчёта) не учитываются: требования,
@@ -392,11 +364,6 @@ class Checker:
             f = Path(file)
             if not f.is_absolute():
                 f = base / f
-            if map_to is not None:
-                try:
-                    return map_to / f.resolve().relative_to(base)
-                except ValueError:
-                    return label
             return f
 
         sections = []
@@ -502,8 +469,7 @@ class Checker:
                              f"description длиннее {MAX_DESCRIPTION} символов ({len(d)})")
                 if c.kind == "skill" and XML_RE.search(d):
                     self.add(ERROR, "description.xml", c.path, "description содержит XML-теги")
-                if not self.is_copy(c):
-                    seen.setdefault(" ".join(d.lower().split()), []).append(c)
+                seen.setdefault(" ".join(d.lower().split()), []).append(c)
             if c.kind == "skill":
                 self.check_skill_metadata(c)
                 lines = c.body.strip("\n").count("\n") + 1 if c.body.strip() else 0
@@ -518,7 +484,6 @@ class Checker:
 
     def check_skill_metadata(self, c: Component):
         md = c.fields.get("metadata")
-        standalone = c.plugin is None
         if md is None:
             md = {}
         elif not isinstance(md, dict):
@@ -528,26 +493,10 @@ class Checker:
             if not isinstance(v, str):
                 self.add(ERROR, "metadata.type", c.path,
                          f"metadata.{k}: значения metadata — только строки (получено {type(v).__name__})")
-        if not standalone and not self.is_copy(c):
-            for k in ("status", "targets"):
-                if k in md:
-                    self.add(ERROR, "metadata.key", c.path,
-                             f"metadata.{k} задаётся только у skills из skills/; статус равен статусу плагина")
-        if standalone:
-            status = md.get("status")
-            if status is None:
-                self.add(ERROR, "status.missing", c.path, "нет metadata.status")
-            elif isinstance(status, str) and status not in STATUSES:
-                self.add(ERROR, "metadata.value", c.path, f"metadata.status: {status!r} не из {STATUSES}")
-            targets = md.get("targets")
-            if targets is None:
-                self.add(ERROR, "targets.missing", c.path, "нет metadata.targets")
-            elif isinstance(targets, str):
-                vals = _split(targets)
-                bad = [t for t in vals if t not in TARGETS]
-                if not vals or bad:
-                    self.add(ERROR, "metadata.value", c.path,
-                             f"metadata.targets: недопустимо {bad or targets!r}; допустимо {TARGETS}")
+        for k in ("status", "targets"):
+            if k in md:
+                self.add(ERROR, "metadata.key", c.path,
+                         f"metadata.{k} у Skill не задаётся: статус Skill равен статусу Plugin")
         req = md.get("requires")
         if isinstance(req, str):
             for item in _split(req):
@@ -565,21 +514,13 @@ class Checker:
                 out.add((m.group(1), m.group(2)))
         return out
 
-    def targets(self, c: Component):
-        md = (c.fields or {}).get("metadata")
-        t = md.get("targets") if isinstance(md, dict) else None
-        return {x for x in _split(t) if x in TARGETS} if isinstance(t, str) else set()
-
     # ------------------------------------------------------------------ документация
     def check_docs(self):
         """README Plugins и Skills, обязательные документы технической документации."""
         skill_dirs = [c.path.parent for c in self.components() if c.kind == "skill"]
-        skill_dirs += sorted(f.parent for f in (self.root / INTERNAL_SKILLS_DIR).glob("*/SKILL.md"))
         for d in skill_dirs:
             if not (d / "README.md").is_file():
                 self.add(ERROR, "readme.missing", d, "нет README.md Skill")
-        for c in self.standalone.values():
-            self.require_docs(self.skill_doc_dir(c.name), [DOC_BEHAVIOUR], c.path.parent)
         for p in self.plugins.values():
             need = list(DOCS_ALWAYS)
             readme_need = []
@@ -674,50 +615,21 @@ class Checker:
         for c in self.components():
             if c.kind == "skill" and c.fields is not None:
                 self.check_skill_requires(c)
-        for name, src in self.standalone.items():
-            for p in self.plugins.values():
-                copy = p.skills.get(name)
-                if copy is not None and not _same_tree(src.path.parent, copy.path.parent):
-                    self.add(ERROR, "copy.differs", copy.path.parent,
-                             f"копия общего skill не совпадает с источником skills/{name}")
         for p in self.plugins.values():
             self.check_hooks(p)
             self.check_python(p.path, plugin=p)
             self.check_claude_internals(p)
-        for c in self.standalone.values():
-            self.check_python(c.path.parent, skill=c)
 
     def check_skill_requires(self, c: Component):
         reqs = self.requires(c)
-        if c.plugin is not None and not self.is_copy(c):
-            holders = [c.plugin]
-        elif c.plugin is not None:
-            return  # копия проверяется через источник
-        else:
-            holders = [p for p in self.plugins.values() if c.name in p.skills]
-        tg = self.targets(c)
         for kind, name in sorted(reqs):
             if kind in ("bin", "pkg"):
                 continue
-            if kind == "skill" and c.plugin is None:
-                dep = self.standalone.get(name)
-                if dep is None:
-                    self.add(ERROR, "requires.unresolved", c.path, f"skill:{name} нет в skills/")
-                elif not tg <= self.targets(dep):
-                    self.add(ERROR, "requires.target", c.path,
-                             f"skill:{name} не распространяется во все targets ({', '.join(sorted(tg))})")
-                continue
-            if c.plugin is None and tg - {"claude-code"}:
-                self.add(ERROR, "requires.target", c.path,
-                         f"{kind}:{name} доступен только в claude-code, а targets: {', '.join(sorted(tg))}")
-            if not holders:
+            p = c.plugin
+            store = {"skill": p.skills, "agent": p.agents, "command": p.commands}[kind]
+            if name not in store:
                 self.add(ERROR, "requires.unresolved", c.path,
-                         f"{kind}:{name}: нет плагина с копией skill, где была бы эта зависимость")
-            for p in holders:
-                store = {"skill": p.skills, "agent": p.agents, "command": p.commands}[kind]
-                if name not in store:
-                    self.add(ERROR, "requires.unresolved", c.path,
-                             f"{kind}:{name} нет в плагине {p.name}")
+                         f"{kind}:{name} нет в плагине {p.name}")
         index = {}
         for p in self.plugins.values():
             for kind, store in (("agent", p.agents), ("skill", p.skills), ("command", p.commands)):
@@ -727,7 +639,7 @@ class Checker:
             kinds = index.get((prefix, n))
             if not kinds:
                 continue
-            if c.plugin is not None and prefix != c.plugin.name:
+            if prefix != c.plugin.name:
                 self.add(ERROR, "requires.cross-plugin", c.path,
                          f"ссылка на компонент другого плагина `{prefix}:{n}`")
             elif not any((k, n) in reqs for k in kinds):
@@ -786,7 +698,7 @@ class Checker:
             if "-I" not in options:
                 self.add(ERROR, "hooks.python-isolated", f, f"{event}: Python запускается без -I")
 
-    def check_python(self, base: Path, plugin: Plugin | None = None, skill: Component | None = None):
+    def check_python(self, base: Path, plugin: Plugin):
         files = [f for f in sorted(base.rglob("*.py"))
                  if "tests" not in f.relative_to(base).parts and "__pycache__" not in f.parts]
         if not files:
@@ -812,30 +724,19 @@ class Checker:
                     top = n.split(".")[0]
                     if top not in sys.stdlib_module_names and top not in local and top != "__future__":
                         packages.setdefault(top, f)
-        if plugin is not None:
-            section = plugin.deps or ""
-            where = self.rel(self.doc_dir(plugin.name) / DOC_DEPENDENCIES)
-            if plugin.deps is not None and not re.search(r"python", section, re.I):
+        section = plugin.deps or ""
+        where = self.rel(self.doc_dir(plugin.name) / DOC_DEPENDENCIES)
+        if plugin.deps is not None and not re.search(r"python", section, re.I):
+            self.add(ERROR, "deps.undeclared", plugin.path,
+                     f"в {where} не указан Python, хотя в Plugin есть Python-скрипты")
+        for pkg, f in sorted(packages.items()):
+            if plugin.deps is not None and not re.search(rf"\b{re.escape(pkg)}\b", section):
                 self.add(ERROR, "deps.undeclared", plugin.path,
-                         f"в {where} не указан Python, хотя в Plugin есть Python-скрипты")
-            for pkg, f in sorted(packages.items()):
-                if plugin.deps is not None and not re.search(rf"\b{re.escape(pkg)}\b", section):
-                    self.add(ERROR, "deps.undeclared", plugin.path,
-                             f"пакет {pkg} ({self.rel(f)}) не указан в {where}")
-        elif skill is not None and skill.fields is not None:
-            reqs = self.requires(skill)
-            if not any(k == "bin" and re.match(r"^python", n) for k, n in reqs):
-                self.add(ERROR, "deps.undeclared", skill.path,
-                         "есть Python-скрипты, но в metadata.requires нет bin:python3")
-            for pkg, f in sorted(packages.items()):
-                if ("pkg", pkg) not in reqs:
-                    self.add(ERROR, "deps.undeclared", skill.path,
-                             f"пакет {pkg} ({self.rel(f)}) не объявлен как pkg:{pkg}")
+                         f"пакет {pkg} ({self.rel(f)}) не указан в {where}")
 
     # ------------------------------------------------------------------ тесты
     def check_tests(self):
         units = [(p.path, p.path) for p in self.plugins.values()]
-        units += [(c.path.parent, c.path) for c in self.standalone.values()]
         for base, label in units:
             scripts_dir = base / "scripts"
             tests_dir = base / "tests"
@@ -916,14 +817,6 @@ class Checker:
         self.check_release()
         unique = sorted(set(self.findings), key=lambda f: (f.path, f.rule, f.message))
         return unique
-
-
-def _same_tree(a: Path, b: Path) -> bool:
-    def listing(d):
-        return {p.relative_to(d).as_posix(): p for p in d.rglob("*")
-                if p.is_file() and "__pycache__" not in p.parts}
-    la, lb = listing(a), listing(b)
-    return la.keys() == lb.keys() and all(la[k].read_bytes() == lb[k].read_bytes() for k in la)
 
 
 def run_checks(root: Path, claude: str, test_timeout: int = DEFAULT_TEST_TIMEOUT) -> list[Finding]:

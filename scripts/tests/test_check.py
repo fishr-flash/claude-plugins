@@ -96,9 +96,6 @@ RELEASE_README = """
 RELEASE_DOCS = dict(PLUGIN_DOCS, **{
     "architecture.md": "# demo: архитектура\n\ngreet, greeter, hello.py.\n"})
 
-SKILL_DOCS = {"behavior-checks.md": "# tidy: проверка поведения\n\nЗапрос «выровняй таблицу».\n"}
-
-
 class RepoCase(unittest.TestCase):
     """Базовый класс: корректный репозиторий-образец и фальшивый claude."""
 
@@ -172,22 +169,6 @@ class RepoCase(unittest.TestCase):
             if __name__ == "__main__":
                 unittest.main()
             """)
-        write(r / "skills/tidy/SKILL.md", """
-            ---
-            name: tidy
-            description: Tidies Markdown tables and lists. Use when the user asks to clean up Markdown formatting.
-            metadata:
-              status: experimental
-              targets: claude-code, claude-ai
-            ---
-
-            # Tidy
-
-            Align tables.
-            """)
-        write(r / "skills/tidy/README.md", "# tidy\n\nПриводит в порядок Markdown.\n")
-        for name, text in SKILL_DOCS.items():
-            write(r / "docs/skills/tidy" / name, text)
 
     # --- запуск ---
     def env(self):
@@ -444,20 +425,20 @@ class StructureTest(RepoCase):
         self.assertRule("name.mismatch", path_part="agents/greeter.md")
 
     def test_bad_name_format(self):
-        bad = self.root / "skills/Bad--Name"
-        shutil.copytree(self.root / "skills/tidy", bad)
+        bad = self.plugin / "skills/Bad--Name"
+        shutil.copytree(self.plugin / "skills/greet", bad)
         text = (bad / "SKILL.md").read_text()
-        (bad / "SKILL.md").write_text(text.replace("name: tidy", "name: Bad--Name")
-                                      .replace("Tidies", "Formats"))
+        (bad / "SKILL.md").write_text(text.replace("name: greet", "name: Bad--Name")
+                                      .replace("Greets", "Welcomes"))
         self.assertRule("name.format", path_part="skills/Bad--Name")
 
     def test_name_length_boundary(self):
         for length, expect in ((64, False), (65, True)):
             name = "a" * length
-            d = self.root / "skills" / name
-            shutil.copytree(self.root / "skills/tidy", d)
-            text = (d / "SKILL.md").read_text().replace("name: tidy", f"name: {name}")
-            (d / "SKILL.md").write_text(text.replace("Tidies", f"Variant {length} tidies"))
+            d = self.plugin / "skills" / name
+            shutil.copytree(self.plugin / "skills/greet", d)
+            text = (d / "SKILL.md").read_text().replace("name: greet", f"name: {name}")
+            (d / "SKILL.md").write_text(text.replace("Greets", f"Variant {length} greets"))
             hits = [f for f in self.findings() if f["rule"] == "name.format" and name in f["path"]]
             self.assertEqual(bool(hits), expect, length)
             shutil.rmtree(d)
@@ -502,7 +483,7 @@ class StructureTest(RepoCase):
 # ---------------------------------------------------------------- метаданные
 
 class MetadataTest(RepoCase):
-    def skill(self, path="skills/tidy/SKILL.md"):
+    def skill(self, path="plugins/demo/skills/greet/SKILL.md"):
         return self.root / path
 
     def edit(self, path, old, new):
@@ -512,19 +493,15 @@ class MetadataTest(RepoCase):
         f.write_text(text.replace(old, new))
 
     def test_description_missing(self):
-        self.edit("skills/tidy/SKILL.md",
-                  "description: Tidies Markdown tables and lists. Use when the user asks to clean up Markdown formatting.\n", "")
-        self.assertRule("description.missing", path_part="skills/tidy")
+        self.edit("plugins/demo/skills/greet/SKILL.md", "description: Greets the user by name through the greeter agent. Use when the user asks for a greeting.\n", "")
+        self.assertRule("description.missing", path_part="skills/greet")
 
     def test_description_length_boundary(self):
         for length, expect in ((1024, False), (1025, True)):
             write(self.skill(), f"""
                 ---
-                name: tidy
+                name: greet
                 description: {"d" * length}
-                metadata:
-                  status: experimental
-                  targets: claude-code
                 ---
                 body
                 """)
@@ -532,21 +509,19 @@ class MetadataTest(RepoCase):
             self.assertEqual(bool(hits), expect, length)
 
     def test_description_xml(self):
-        self.edit("skills/tidy/SKILL.md", "Tidies Markdown", "Tidies <b>Markdown</b>")
-        self.assertRule("description.xml", path_part="skills/tidy")
+        self.edit("plugins/demo/skills/greet/SKILL.md", "Greets the user", "Greets <b>the user</b>")
+        self.assertRule("description.xml", path_part="skills/greet")
 
     def test_description_duplicate(self):
         agent_desc = "Writes a short friendly greeting. Use when a greeting text is needed."
-        self.edit("skills/tidy/SKILL.md",
-                  "Tidies Markdown tables and lists. Use when the user asks to clean up Markdown formatting.",
-                  agent_desc)
+        self.edit("plugins/demo/skills/greet/SKILL.md", "Greets the user by name through the greeter agent. Use when the user asks for a greeting.", agent_desc)
         hits = self.assertRule("description.duplicate")
         paths = {h["path"] for h in hits}
         self.assertTrue(any("agents/greeter.md" in p for p in paths), paths)
-        self.assertTrue(any("skills/tidy" in p for p in paths), paths)
+        self.assertTrue(any("skills/greet" in p for p in paths), paths)
 
     def test_description_with_only_use_when_is_allowed(self):
-        self.edit("skills/tidy/SKILL.md", "Tidies Markdown tables and lists. Use when",
+        self.edit("plugins/demo/skills/greet/SKILL.md", "Greets the user by name through the greeter agent. Use when",
                   "Use when")
         found = [f for f in self.findings() if f["rule"].startswith("description.")]
         self.assertEqual(found, [])
@@ -554,44 +529,27 @@ class MetadataTest(RepoCase):
     def test_metadata_values_must_be_strings(self):
         for value in ("1", "true", "null", "[a, b]", "\n    x: y"):
             self.skill().write_text(
-                "---\nname: tidy\ndescription: Tidies Markdown tables. Use when asked to clean up "
-                "Markdown.\nmetadata:\n  status: experimental\n  targets: claude-code\n"
-                f"  custom: {value}\n---\nbody\n")
+                "---\nname: greet\ndescription: Greets the user. Use when asked for a greeting."
+                f"\nmetadata:\n  custom: {value}\n---\nbody\n")
             hits = [f for f in self.findings() if f["rule"] == "metadata.type"]
             self.assertTrue(hits, value)
 
     def test_custom_metadata_keys_allowed(self):
-        self.edit("skills/tidy/SKILL.md", "  status: experimental",
-                  '  status: experimental\n  author: someone\n  version: "1.0"')
+        self.edit("plugins/demo/skills/greet/SKILL.md", "  requires: agent:greeter",
+                  '  requires: agent:greeter\n  author: someone\n  version: "1.0"')
         self.assertNoRule("metadata.type")
         self.assertNoRule("metadata.key")
 
     def test_metadata_must_be_mapping(self):
         write(self.skill(), """
             ---
-            name: tidy
-            description: Tidies Markdown tables. Use when asked to clean up Markdown.
+            name: greet
+            description: Greets the user. Use when asked for a greeting.
             metadata: plain
             ---
             body
             """)
-        self.assertRule("metadata.type", path_part="skills/tidy")
-
-    def test_status_value_invalid(self):
-        self.edit("skills/tidy/SKILL.md", "status: experimental", "status: beta")
-        self.assertRule("metadata.value", path_part="skills/tidy")
-
-    def test_standalone_status_missing(self):
-        self.edit("skills/tidy/SKILL.md", "  status: experimental\n", "")
-        self.assertRule("status.missing", path_part="skills/tidy")
-
-    def test_standalone_targets_missing(self):
-        self.edit("skills/tidy/SKILL.md", "  targets: claude-code, claude-ai\n", "")
-        self.assertRule("targets.missing", path_part="skills/tidy")
-
-    def test_targets_value_invalid(self):
-        self.edit("skills/tidy/SKILL.md", "claude-code, claude-ai", "claude-code, desktop")
-        self.assertRule("metadata.value", path_part="skills/tidy")
+        self.assertRule("metadata.type", path_part="skills/greet")
 
     def test_plugin_skill_must_not_set_status(self):
         self.edit("plugins/demo/skills/greet/SKILL.md", "  requires: agent:greeter",
@@ -619,8 +577,7 @@ class MetadataTest(RepoCase):
         self.assertRule("status.mismatch", path_part="plugins/demo")
 
     def test_skill_body_length_boundary(self):
-        head = ("---\nname: tidy\ndescription: Tidies Markdown tables. Use when asked to "
-                "clean up Markdown.\nmetadata:\n  status: experimental\n  targets: claude-code\n---\n")
+        head = "---\nname: greet\ndescription: Greets the user. Use when asked for a greeting.\n---\n"
         for lines, expect in ((500, False), (501, True)):
             self.skill().write_text(head + "line\n" * lines)
             hits = [f for f in self.findings() if f["rule"] == "skill.body-length"]
@@ -630,7 +587,7 @@ class MetadataTest(RepoCase):
 
     def test_invalid_frontmatter(self):
         self.skill().write_text("# no frontmatter\n")
-        self.assertRule("frontmatter.invalid", path_part="skills/tidy")
+        self.assertRule("frontmatter.invalid", path_part="skills/greet")
 
     def test_non_utf8_file_does_not_crash(self):
         self.skill().write_bytes(b"---\nname: \xff\xfe\n---\n")
@@ -694,27 +651,23 @@ class DocsTest(RepoCase):
     def test_release_documents_not_required_for_experimental(self):
         self.assertNoRule("docs.document")
 
-    def test_standalone_skill_behaviour_checks(self):
-        (self.root / "docs/skills/tidy/behavior-checks.md").unlink()
-        self.assertIn(("docs/skills/tidy/behavior-checks.md", "нет документа behavior-checks.md"),
-                      self.documents())
-        shutil.rmtree(self.root / "docs/skills/tidy")
-        msg = self.assertRule("docs.missing", path_part="skills/tidy")[0]["message"]
-        self.assertIn("docs/skills/tidy/", msg)
-
     def test_skill_readme_missing(self):
-        for skill in (self.plugin / "skills/greet", self.root / "skills/tidy"):
-            (skill / "README.md").unlink()
+        (self.plugin / "skills/greet/README.md").unlink()
         hits = self.assertRule("readme.missing")
         paths = {f["path"] for f in hits}
-        self.assertEqual(paths, {"plugins/demo/skills/greet", "skills/tidy"}, hits)
+        self.assertEqual(paths, {"plugins/demo/skills/greet"}, hits)
 
-    def test_internal_skill_needs_readme_only(self):
+    def test_skill_outside_plugin_not_checked(self):
+        # Skill существует только в составе Plugin: skills/ в корне репозитория не проверяется.
+        write(self.root / "skills/loose/SKILL.md", "---\nname: wrong\n---\n\nX.\n")
+        found = self.findings()
+        self.assertFalse([f for f in found if f["path"].startswith("skills/")],
+                         json.dumps(found, ensure_ascii=False, indent=1))
+
+    def test_internal_skill_not_checked(self):
+        # .claude/skills — внутренние инструменты репозитория, не продукт: check.py их не проверяет.
         tool = self.root / ".claude/skills/helper"
-        write(tool / "SKILL.md", "---\nname: helper\ndescription: Internal helper.\n---\n\nHelp.\n")
-        hits = self.assertRule("readme.missing", path_part=".claude/skills/helper")
-        self.assertEqual(len(hits), 1, hits)
-        write(tool / "README.md", "# helper\n\nВнутренний инструмент.\n")
+        write(tool / "SKILL.md", "---\nname: wrong\n---\n\nHelp.\n")
         found = self.findings()
         self.assertFalse([f for f in found if ".claude/skills" in f["path"]],
                          json.dumps(found, ensure_ascii=False, indent=1))
@@ -767,81 +720,6 @@ class DependencyTest(RepoCase):
         write(other / "agents/helper.md", "---\nname: helper\ndescription: Helps with things. Use when help is needed.\n---\nx\n")
         self.greet("requires: agent:greeter", body="Delegate to `demo:greeter` or `other:helper`.")
         self.assertRule("requires.cross-plugin", path_part="skills/greet")
-
-    def standalone(self, metadata, body="Body."):
-        lines = [l.strip() for l in metadata.strip().splitlines() if l.strip()]
-        md = "".join(f"  {l}\n" for l in lines)
-        (self.root / "skills/tidy/SKILL.md").write_text(
-            "---\nname: tidy\ndescription: Tidies Markdown tables and lists. Use when the user "
-            f"asks to clean up Markdown formatting.\nmetadata:\n{md}---\n\n{body}\n")
-
-    def test_standalone_agent_dep_requires_claude_code_only(self):
-        self.standalone("""
-            status: experimental
-            targets: claude-code, claude-ai
-            requires: agent:greeter
-            """)
-        self.assertRule("requires.target", path_part="skills/tidy")
-
-    def test_standalone_agent_dep_without_copies(self):
-        self.standalone("""
-            status: experimental
-            targets: claude-code
-            requires: agent:greeter
-            """)
-        self.assertRule("requires.unresolved", path_part="skills/tidy")
-
-    def test_standalone_agent_dep_resolved_in_copy(self):
-        self.standalone("""
-            status: experimental
-            targets: claude-code
-            requires: agent:greeter
-            """)
-        shutil.copytree(self.root / "skills/tidy", self.plugin / "skills/tidy")
-        self.assertNoRule("requires.unresolved")
-        self.assertNoRule("copy.differs")
-        self.assertNoRule("metadata.key")
-        self.assertNoRule("description.duplicate")
-
-    def test_copy_differs_from_source(self):
-        shutil.copytree(self.root / "skills/tidy", self.plugin / "skills/tidy")
-        with open(self.plugin / "skills/tidy/SKILL.md", "a") as f:
-            f.write("edited\n")
-        self.assertRule("copy.differs", path_part="plugins/demo/skills/tidy")
-
-    def test_standalone_skill_dep(self):
-        self.standalone("""
-            status: experimental
-            targets: claude-code, claude-ai
-            requires: skill:other
-            """)
-        self.assertRule("requires.unresolved", path_part="skills/tidy")
-        write(self.root / "skills/other/SKILL.md", """
-            ---
-            name: other
-            description: Another helper skill. Use when another helper is needed.
-            metadata:
-              status: experimental
-              targets: claude-code
-            ---
-            x
-            """)
-        self.assertRule("requires.target", path_part="skills/tidy")
-
-    def test_standalone_script_needs_python_and_packages(self):
-        write(self.root / "skills/tidy/scripts/fmt.py", "import json\nimport yaml\n")
-        write(self.root / "skills/tidy/tests/test_fmt.py",
-              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'fmt.py'\n")
-        hits = self.assertRule("deps.undeclared", path_part="skills/tidy")
-        text = " ".join(h["message"] for h in hits)
-        self.assertIn("python", text.lower())
-        self.assertIn("yaml", text)
-        self.standalone("""
-            status: experimental
-            targets: claude-code, claude-ai
-            requires: bin:python3, pkg:yaml
-            """)
-        self.assertNoRule("deps.undeclared")
 
     def hooks(self, command, kind="command"):
         write(self.plugin / "hooks/hooks.json", json.dumps({"hooks": {"Stop": [{"hooks": [
@@ -1130,7 +1008,7 @@ class ValidatorTest(RepoCase):
         targets = [c["target"] for c in calls]
         self.assertTrue(any(t.endswith("plugins/demo") for t in targets), targets)
         self.assertTrue(any(t == str(self.root.resolve()) for t in targets), targets)
-        self.assertEqual(len(calls), 3, targets)  # плагин, маркетплейс, skills
+        self.assertEqual(len(calls), 2, targets)  # плагин, маркетплейс
         for c in calls:
             self.assertIn("--json", c["args"])
 
@@ -1189,13 +1067,6 @@ class ValidatorTest(RepoCase):
         warn = [f for f in self.findings() if f["rule"] == "validator.warning"
                 and f["path"] == ".claude-plugin/marketplace.json"]
         self.assertEqual([w["message"] for w in warn], ["owner: owner email"])
-
-    def test_standalone_skill_paths_mapped_back(self):
-        self.fake(reports={"check-skills": {"success": True, "manifest": None, "contents": [
-            {"file": "{target}/skills/tidy/SKILL.md", "errors": [],
-             "warnings": [{"path": "description", "message": "hmm"}]}], "directory": None}})
-        warn = [f for f in self.findings() if f["rule"] == "validator.warning"]
-        self.assertTrue(any(f["path"] == "skills/tidy/SKILL.md" for f in warn), warn)
 
     def test_bad_json(self):
         self.fake(mode="badjson")
