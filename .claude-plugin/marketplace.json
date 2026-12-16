@@ -11,6 +11,11 @@
       "name": "repo-worker",
       "source": "./plugins/repo-worker",
       "description": "Experimental: Routes requests to create a new user-owned repository or to import a third-party repository into an isolated environment through the repo-worker skill to stub subagents; the stubs only return readiness markers."
+    },
+    {
+      "name": "tdd-workflow",
+      "source": "./plugins/tdd-workflow",
+      "description": "Experimental: Explicitly invoked test-driven development workflow in which separate subagents write tests and implement functionality, and the orchestrator verifies the integrity of approved tests and every result."
     }
   ]
 }

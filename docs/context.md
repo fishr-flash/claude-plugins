@@ -10,20 +10,12 @@
   - [Документация и программная реализация](ssot.md#7-документация-и-программная-реализация)
 - [Словарь терминов](glossary.md)
 
-## README
-
-- [claude-plugins](../README.md) — проект
-- [repo-worker](../plugins/repo-worker/README.md) — Plugin
-  - [repo-worker](../plugins/repo-worker/skills/repo-worker/README.md) — Skill
-- [tdd-workflow](../.claude/skills/tdd-workflow/README.md) — Skill внутреннего
-  инструмента разработки
-
 ## Техническая документация
 
 - [Техническая документация проекта](documentation.md)
   - [Архитектура проекта](documentation.md#архитектура-проекта)
-  - [Plugins](documentation.md#plugins)
-  - [Skills](documentation.md#skills)
+  - [Plugins — состав и README](documentation.md#plugins)
+  - [Skills — состав и README](documentation.md#skills)
   - [Распространение компонентов](documentation.md#распространение-компонентов)
   - [Организация документации](documentation.md#организация-документации)
     - [Адресаты документации](documentation.md#адресаты-документации)

@@ -1,6 +1,6 @@
 ---
 name: tdd-workflow
-description: Runs an iterative test-driven development workflow in which separate subagents write tests and implement functionality, the orchestrator verifies integrity of approved tests and every result independently, and each subagent gets the most economical capable model. Use only when the user explicitly invokes /tdd-workflow for a multi-step implementation, a new tool, script or hook, a non-trivial bug fix, or a refactoring with regression risk.
+description: Orchestrates task implementation through a test-driven development cycle.
 disable-model-invocation: true
 metadata:
   status: experimental
