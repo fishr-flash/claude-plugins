@@ -20,13 +20,8 @@
 ## Компоненты
 
 - Plugin [repo-worker](../plugins/repo-worker/README.md)
-  - [Архитектура](plugins/repo-worker/architecture.md)
-  - [Ограничения](plugins/repo-worker/limitations.md)
-  - [Зависимости](plugins/repo-worker/dependencies.md)
-  - [Тесты](plugins/repo-worker/testing.md)
   - [Проверка поведения](plugins/repo-worker/behavior-checks.md)
   - Skill [repo-worker](../plugins/repo-worker/skills/repo-worker/README.md)
-    - [Поведение](plugins/repo-worker/skills/repo-worker/behavior.md)
   - Subagent `repo-own-agent`
     - [Поведение](plugins/repo-worker/agents/repo-own-agent/behavior.md)
   - Subagent `repo-external-agent`
