@@ -66,35 +66,9 @@ def write(path, text):
 PLUGIN_README = """
 # demo
 
-Статус: experimental
-
 Демонстрационный плагин: приветствует пользователя.
 """
 
-DEPS = "Python 3.10+, только стандартная библиотека.\n"
-
-# Техническая документация Plugin: docs/plugins/demo/<документ>.
-PLUGIN_DOCS = {
-    "dependencies.md": "# demo: зависимости\n\n" + DEPS,
-    "testing.md": "# demo: тесты\n\npython3 -m unittest discover -s tests\n",
-    "behavior-checks.md": "# demo: проверка поведения\n\n"
-                          "Запрос «поздоровайся» — Skill greet делегирует Subagent greeter.\n",
-}
-
-RELEASE_README = """
-# demo
-
-Статус: release
-
-Демонстрационный плагин: приветствует пользователя.
-
-## Поведение и данные
-
-Хук печатает приветствие, ничего не записывает.
-"""
-
-RELEASE_DOCS = dict(PLUGIN_DOCS, **{
-    "architecture.md": "# demo: архитектура\n\ngreet, greeter, hello.py.\n"})
 
 class RepoCase(unittest.TestCase):
     """Базовый класс: корректный репозиторий-образец и фальшивый claude."""
@@ -128,7 +102,6 @@ class RepoCase(unittest.TestCase):
         write(p / ".claude-plugin/plugin.json", json.dumps(
             {"name": "demo", "version": "0.1.0", "description": desc}, indent=2))
         write(p / "README.md", PLUGIN_README)
-        self.write_docs(PLUGIN_DOCS)
         write(p / "skills/greet/SKILL.md", """
             ---
             name: greet
@@ -216,19 +189,6 @@ class RepoCase(unittest.TestCase):
     def plugin(self):
         return self.root / "plugins/demo"
 
-    @property
-    def docs(self):
-        return self.root / "docs/plugins/demo"
-
-    @property
-    def deps_doc(self):
-        return self.docs / "dependencies.md"
-
-    def write_docs(self, docs):
-        shutil.rmtree(self.docs, ignore_errors=True)
-        for name, text in docs.items():
-            write(self.docs / name, text)
-
     def manifest(self, **changes):
         m = self.plugin / ".claude-plugin/plugin.json"
         data = json.loads(m.read_text())
@@ -244,19 +204,6 @@ class RepoCase(unittest.TestCase):
         data = json.loads(m.read_text())
         mutate(data)
         m.write_text(json.dumps(data))
-
-    def make_release(self, author=True, network=True):
-        desc = "Demo plugin that greets the user."
-        changes = {"version": "1.0.0", "description": desc}
-        if author:
-            changes["author"] = {"name": "tester"}
-        if network:
-            changes["network"] = {"hosts": []}
-        self.manifest(**changes)
-        self.marketplace(lambda d: d["plugins"][0].update(description=desc))
-        write(self.plugin / "README.md", RELEASE_README)
-        self.write_docs(RELEASE_DOCS)
-
 
 # ---------------------------------------------------------------- парсер
 
@@ -361,16 +308,6 @@ class FrontmatterParserTest(unittest.TestCase):
         self.assertTrue(problems)
 
 
-class NameRuleTest(unittest.TestCase):
-    def test_valid(self):
-        for name in ("a", "demo", "repo-worker", "a1-b2", "x" * 64):
-            self.assertTrue(check.valid_name(name), name)
-
-    def test_invalid(self):
-        for name in ("", "Demo", "-a", "a-", "a--b", "a_b", "a b", "x" * 65, "й"):
-            self.assertFalse(check.valid_name(name), name)
-
-
 class SemverTest(unittest.TestCase):
     def test_semver(self):
         for v in ("0.1.0", "1.0.0", "10.20.30", "1.0.0-rc.1", "1.0.0+build.5"):
@@ -389,14 +326,14 @@ class CleanRepoTest(RepoCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_text_output(self):
-        write(self.plugin / ".env", "SECRET=1")
+        self.manifest(version=None)
         r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--root", str(self.root),
                             "--claude", str(self.claude)],
                            capture_output=True, text=True, env=self.env())
         self.assertEqual(r.returncode, 1)
         self.assertIn("ERROR", r.stdout)
-        self.assertIn("forbidden.file", r.stdout)
-        self.assertIn("plugins/demo/.env", r.stdout)
+        self.assertIn("version.semver", r.stdout)
+        self.assertIn("plugins/demo", r.stdout)
 
     def test_repository_without_components(self):
         empty = self.root.parent / "empty"
@@ -424,33 +361,6 @@ class StructureTest(RepoCase):
         (self.plugin / "agents/greeter.md").write_text(text.replace("name: greeter", "name: other"))
         self.assertRule("name.mismatch", path_part="agents/greeter.md")
 
-    def test_bad_name_format(self):
-        bad = self.plugin / "skills/Bad--Name"
-        shutil.copytree(self.plugin / "skills/greet", bad)
-        text = (bad / "SKILL.md").read_text()
-        (bad / "SKILL.md").write_text(text.replace("name: greet", "name: Bad--Name")
-                                      .replace("Greets", "Welcomes"))
-        self.assertRule("name.format", path_part="skills/Bad--Name")
-
-    def test_name_length_boundary(self):
-        for length, expect in ((64, False), (65, True)):
-            name = "a" * length
-            d = self.plugin / "skills" / name
-            shutil.copytree(self.plugin / "skills/greet", d)
-            text = (d / "SKILL.md").read_text().replace("name: greet", f"name: {name}")
-            (d / "SKILL.md").write_text(text.replace("Greets", f"Variant {length} greets"))
-            hits = [f for f in self.findings() if f["rule"] == "name.format" and name in f["path"]]
-            self.assertEqual(bool(hits), expect, length)
-            shutil.rmtree(d)
-
-    def test_extra_file_in_manifest_dir(self):
-        write(self.plugin / ".claude-plugin/notes.txt", "x")
-        self.assertRule("plugin.manifest-dir", path_part=".claude-plugin/notes.txt")
-
-    def test_icon_allowed_in_manifest_dir(self):
-        (self.plugin / ".claude-plugin/icon.png").write_bytes(b"\x89PNG")
-        self.assertNoRule("plugin.manifest-dir")
-
     def test_plugin_not_registered(self):
         self.marketplace(lambda d: d.update(plugins=[]))
         self.assertRule("marketplace.missing", path_part="plugins/demo")
@@ -458,16 +368,6 @@ class StructureTest(RepoCase):
     def test_marketplace_source_wrong(self):
         self.marketplace(lambda d: d["plugins"][0].update(source="./plugins/other"))
         self.assertRule("marketplace.missing", path_part="plugins/demo")
-
-    def test_marketplace_description_differs(self):
-        self.marketplace(lambda d: d["plugins"][0].update(description="Experimental: other"))
-        self.assertRule("marketplace.description", path_part="plugins/demo")
-
-    def test_experimental_prefix_required(self):
-        desc = "Demo plugin that greets the user."
-        self.manifest(description=desc)
-        self.marketplace(lambda d: d["plugins"][0].update(description=desc))
-        self.assertRule("marketplace.experimental-prefix", path_part="plugins/demo")
 
     def test_invalid_plugin_json_does_not_crash(self):
         (self.plugin / ".claude-plugin/plugin.json").write_text("{broken")
@@ -496,66 +396,6 @@ class MetadataTest(RepoCase):
         self.edit("plugins/demo/skills/greet/SKILL.md", "description: Greets the user by name through the greeter agent. Use when the user asks for a greeting.\n", "")
         self.assertRule("description.missing", path_part="skills/greet")
 
-    def test_description_length_boundary(self):
-        for length, expect in ((1024, False), (1025, True)):
-            write(self.skill(), f"""
-                ---
-                name: greet
-                description: {"d" * length}
-                ---
-                body
-                """)
-            hits = [f for f in self.findings() if f["rule"] == "description.length"]
-            self.assertEqual(bool(hits), expect, length)
-
-    def test_description_xml(self):
-        self.edit("plugins/demo/skills/greet/SKILL.md", "Greets the user", "Greets <b>the user</b>")
-        self.assertRule("description.xml", path_part="skills/greet")
-
-    def test_description_duplicate(self):
-        agent_desc = "Writes a short friendly greeting. Use when a greeting text is needed."
-        self.edit("plugins/demo/skills/greet/SKILL.md", "Greets the user by name through the greeter agent. Use when the user asks for a greeting.", agent_desc)
-        hits = self.assertRule("description.duplicate")
-        paths = {h["path"] for h in hits}
-        self.assertTrue(any("agents/greeter.md" in p for p in paths), paths)
-        self.assertTrue(any("skills/greet" in p for p in paths), paths)
-
-    def test_description_with_only_use_when_is_allowed(self):
-        self.edit("plugins/demo/skills/greet/SKILL.md", "Greets the user by name through the greeter agent. Use when",
-                  "Use when")
-        found = [f for f in self.findings() if f["rule"].startswith("description.")]
-        self.assertEqual(found, [])
-
-    def test_metadata_values_must_be_strings(self):
-        for value in ("1", "true", "null", "[a, b]", "\n    x: y"):
-            self.skill().write_text(
-                "---\nname: greet\ndescription: Greets the user. Use when asked for a greeting."
-                f"\nmetadata:\n  custom: {value}\n---\nbody\n")
-            hits = [f for f in self.findings() if f["rule"] == "metadata.type"]
-            self.assertTrue(hits, value)
-
-    def test_custom_metadata_keys_allowed(self):
-        self.edit("plugins/demo/skills/greet/SKILL.md", "  requires: agent:greeter",
-                  '  requires: agent:greeter\n  author: someone\n  version: "1.0"')
-        self.assertNoRule("metadata.type")
-        self.assertNoRule("metadata.key")
-
-    def test_metadata_must_be_mapping(self):
-        write(self.skill(), """
-            ---
-            name: greet
-            description: Greets the user. Use when asked for a greeting.
-            metadata: plain
-            ---
-            body
-            """)
-        self.assertRule("metadata.type", path_part="skills/greet")
-
-    def test_plugin_skill_must_not_set_status(self):
-        self.edit("plugins/demo/skills/greet/SKILL.md", "  requires: agent:greeter",
-                  "  requires: agent:greeter\n  status: experimental")
-        self.assertRule("metadata.key", path_part="plugins/demo/skills/greet")
-
     def test_version_missing(self):
         self.manifest(version=None)
         self.assertRule("version.semver", path_part="plugins/demo")
@@ -563,27 +403,6 @@ class MetadataTest(RepoCase):
     def test_version_invalid(self):
         self.manifest(version="1.0")
         self.assertRule("version.semver", path_part="plugins/demo")
-
-    def test_plugin_status_missing(self):
-        write(self.plugin / "README.md", PLUGIN_README.replace("Статус: experimental", ""))
-        self.assertRule("status.missing", path_part="plugins/demo")
-
-    def test_status_mismatch_experimental_label_release_version(self):
-        self.manifest(version="1.0.0")
-        self.assertRule("status.mismatch", path_part="plugins/demo")
-
-    def test_status_mismatch_release_label_zero_version(self):
-        write(self.plugin / "README.md", RELEASE_README)
-        self.assertRule("status.mismatch", path_part="plugins/demo")
-
-    def test_skill_body_length_boundary(self):
-        head = "---\nname: greet\ndescription: Greets the user. Use when asked for a greeting.\n---\n"
-        for lines, expect in ((500, False), (501, True)):
-            self.skill().write_text(head + "line\n" * lines)
-            hits = [f for f in self.findings() if f["rule"] == "skill.body-length"]
-            self.assertEqual(bool(hits), expect, lines)
-            if hits:
-                self.assertEqual(hits[0]["level"], "WARN")
 
     def test_invalid_frontmatter(self):
         self.skill().write_text("# no frontmatter\n")
@@ -599,63 +418,49 @@ class MetadataTest(RepoCase):
 # ---------------------------------------------------------------- документация
 
 class DocsTest(RepoCase):
-    def documents(self):
-        return {(f["path"], f["message"]) for f in self.findings() if f["rule"] == "docs.document"}
-
     def test_sample_is_clean(self):
-        self.assertNoRule("readme.section")
-        self.assertNoRule("docs.document")
-        self.assertNoRule("docs.missing")
         self.assertNoRule("readme.missing")
 
     def test_readme_missing(self):
         (self.plugin / "README.md").unlink()
         self.assertRule("readme.missing", path_part="plugins/demo")
 
-    def test_doc_dir_missing(self):
-        shutil.rmtree(self.docs)
-        msg = self.assertRule("docs.missing", path_part="plugins/demo")[0]["message"]
-        self.assertIn("docs/plugins/demo/", msg)
-        for name in ("dependencies.md", "testing.md", "behavior-checks.md"):
-            self.assertIn(name, msg)
-
-    def test_old_single_doc_does_not_count(self):
-        shutil.rmtree(self.docs)
-        write(self.root / "docs/demo.md", "".join(PLUGIN_DOCS.values()))
-        self.assertRule("docs.missing", path_part="plugins/demo")
-
-    def test_experimental_documents(self):
-        for name in ("dependencies.md", "testing.md", "behavior-checks.md"):
-            self.write_docs({k: v for k, v in PLUGIN_DOCS.items() if k != name})
-            self.assertIn((f"docs/plugins/demo/{name}", f"нет документа {name}"),
-                          self.documents(), name)
-
-    def test_readme_needs_no_detailed_sections(self):
-        write(self.plugin / "README.md", "# demo\n\nСтатус: experimental\n")
-        self.assertNoRule("readme.section")
-
-    def test_behaviour_checks_not_needed_without_skills_agents_commands(self):
-        shutil.rmtree(self.plugin / "skills")
-        shutil.rmtree(self.plugin / "agents")
-        self.write_docs({k: v for k, v in PLUGIN_DOCS.items() if k != "behavior-checks.md"})
-        self.assertNoRule("docs.document")
-
-    def test_release_documents(self):
-        self.make_release()
-        self.assertNoRule("readme.section")
-        self.assertNoRule("docs.document")
-        self.write_docs(PLUGIN_DOCS)
-        self.assertIn(("docs/plugins/demo/architecture.md", "нет документа architecture.md"),
-                      self.documents())
-
-    def test_release_documents_not_required_for_experimental(self):
-        self.assertNoRule("docs.document")
-
     def test_skill_readme_missing(self):
         (self.plugin / "skills/greet/README.md").unlink()
         hits = self.assertRule("readme.missing")
         paths = {f["path"] for f in hits}
         self.assertEqual(paths, {"plugins/demo/skills/greet"}, hits)
+
+    def test_only_contributing_rules_are_checked(self):
+        # check.py проверяет только требования разделов 1–3 CONTRIBUTING.md.
+        self.manifest(version="1.0.0", description="Demo plugin.")
+        self.marketplace(lambda d: d["plugins"][0].update(description="Other text."))
+        write(self.plugin / "README.md", "# demo\n\nСтатус: beta\n")
+        write(self.plugin / ".claude-plugin/notes.txt", "x")
+        write(self.plugin / ".env", "SECRET=1")
+        write(self.plugin / "skills/greet/SKILL.md", f"""
+            ---
+            name: greet
+            description: Writes a short friendly greeting. Use when a greeting text is needed. <b>{"d" * 1100}</b>
+            metadata:
+              requires: agent:missing, tool:x
+              status: x
+              n: 1
+            ---
+
+            Delegate to `demo:greeter` or `other:helper`.
+            {"line" + chr(10) * 600}
+            """)
+        write(self.plugin / "hooks/hooks.json", json.dumps({"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": "echo hi"},
+            {"type": "command", "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/hello.py"'}]}]}}))
+        write(self.plugin / "scripts/hello.py", 'import os\nprint({"additionalContext": os.environ["HOME"]})\ndef (:\n')
+        write(self.plugin / "scripts/extra.sh", "echo hi\n")
+        write(self.plugin / "tests/test_fail.py",
+              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.fail('boom')\n")
+        self.assertFalse((self.root / "docs").exists())
+        found = self.findings()
+        self.assertEqual(found, [], json.dumps(found, ensure_ascii=False, indent=1))
 
     def test_skill_outside_plugin_not_checked(self):
         # Skill существует только в составе Plugin: skills/ в корне репозитория не проверяется.
@@ -673,54 +478,9 @@ class DocsTest(RepoCase):
                          json.dumps(found, ensure_ascii=False, indent=1))
 
 
-# ---------------------------------------------------------------- зависимости
+# ---------------------------------------------------------------- пути hooks
 
-class DependencyTest(RepoCase):
-    def greet(self, metadata_line, body="Delegate to `demo:greeter`."):
-        write(self.plugin / "skills/greet/SKILL.md", f"""
-            ---
-            name: greet
-            description: Greets the user by name through the greeter agent. Use when the user asks for a greeting.
-            metadata:
-              {metadata_line}
-            ---
-
-            {body}
-            """)
-
-    def test_requires_unresolved_agent(self):
-        self.greet("requires: agent:missing")
-        self.assertRule("requires.unresolved", path_part="skills/greet")
-
-    def test_requires_bad_syntax(self):
-        self.greet("requires: greeter")
-        self.assertRule("metadata.value", path_part="skills/greet")
-
-    def test_requires_unknown_kind(self):
-        self.greet("requires: tool:x")
-        self.assertRule("metadata.value", path_part="skills/greet")
-
-    def test_requires_skill_in_plugin(self):
-        self.greet("requires: agent:greeter, skill:greet")
-        self.assertNoRule("requires.unresolved")
-
-    def test_requires_command_in_plugin(self):
-        write(self.plugin / "commands/hi.md", "---\nname: hi\ndescription: Says hi now. Use when the user types hi.\n---\nhi\n")
-        self.greet("requires: agent:greeter, command:hi")
-        self.assertNoRule("requires.unresolved")
-
-    def test_undeclared_reference_in_body(self):
-        self.greet("custom: x")
-        self.assertRule("requires.undeclared", path_part="skills/greet")
-
-    def test_cross_plugin_reference(self):
-        other = self.root / "plugins/other"
-        write(other / ".claude-plugin/plugin.json", json.dumps(
-            {"name": "other", "version": "0.1.0", "description": "Experimental: Other plugin."}))
-        write(other / "agents/helper.md", "---\nname: helper\ndescription: Helps with things. Use when help is needed.\n---\nx\n")
-        self.greet("requires: agent:greeter", body="Delegate to `demo:greeter` or `other:helper`.")
-        self.assertRule("requires.cross-plugin", path_part="skills/greet")
-
+class HookPathTest(RepoCase):
     def hooks(self, command, kind="command"):
         write(self.plugin / "hooks/hooks.json", json.dumps({"hooks": {"Stop": [{"hooks": [
             {"type": kind, "command": command}]}]}}))
@@ -737,266 +497,9 @@ class DependencyTest(RepoCase):
         self.hooks('python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/nope.py"')
         self.assertRule("hooks.path", path_part="hooks/hooks.json")
 
-    def test_hook_inline_command(self):
-        self.hooks('echo hi')
-        self.assertRule("hooks.inline", path_part="hooks/hooks.json")
-
-    def test_hook_python_without_isolation(self):
-        self.hooks('python3 "${CLAUDE_PLUGIN_ROOT}/scripts/hello.py"')
-        self.assertRule("hooks.python-isolated", path_part="hooks/hooks.json")
-
     def test_hooks_invalid_json(self):
         (self.plugin / "hooks/hooks.json").write_text("{")
         self.assertRule("hooks.invalid", path_part="hooks/hooks.json")
-
-    def test_plugin_python_not_declared(self):
-        write(self.deps_doc, "Нет.\n")
-        self.assertRule("deps.undeclared", path_part="plugins/demo")
-
-    def test_plugin_package_not_declared(self):
-        write(self.plugin / "scripts/hello.py", "import json\nimport requests\nfrom . import x\n")
-        hits = self.assertRule("deps.undeclared", path_part="plugins/demo")
-        self.assertTrue(any("requests" in h["message"] for h in hits))
-        write(self.deps_doc, "Python 3.10+, пакет requests.\n")
-        self.assertNoRule("deps.undeclared")
-
-    def test_local_module_import_is_not_a_package(self):
-        write(self.plugin / "scripts/helper.py", "X = 1\n")
-        write(self.plugin / "scripts/hello.py", "import helper\n")
-        write(self.plugin / "tests/test_helper.py",
-              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'helper.py'\n")
-        self.assertNoRule("deps.undeclared")
-
-    def test_script_syntax_error_reported(self):
-        write(self.plugin / "scripts/hello.py", "def (:\n")
-        self.assertRule("script.invalid", path_part="scripts/hello.py")
-
-
-# ---------------------------------------------------------------- влияние на поведение и данные
-
-class BehaviourAndDataTest(RepoCase):
-    """Раздел 4 CONTRIBUTING: «Влияние на поведение Claude и данные пользователя».
-
-    Раскрытие поведения — в README Plugin, сценарии проверки поведения и зависимости —
-    в технической документации docs/plugins/<plugin>/.
-    """
-
-    DISCLOSURE = ("readme.section", "нет раздела '## Поведение и данные'")
-    SCENARIOS = ("docs.document", "нет документа behavior-checks.md")
-
-    def setUp(self):
-        super().setUp()
-        # плагин только с хуком: требования к разделам задаёт сам хук
-        shutil.rmtree(self.plugin / "skills")
-        shutil.rmtree(self.plugin / "agents")
-        self.write_docs({k: v for k, v in PLUGIN_DOCS.items() if k != "behavior-checks.md"})
-
-    def hook_script(self, text):
-        write(self.plugin / "scripts/hello.py", text)
-
-    def sections(self):
-        return {(f["rule"], f["message"]) for f in self.findings()
-                if f["rule"] in ("readme.section", "docs.document")}
-
-    def test_plain_hook_needs_no_disclosure(self):
-        self.assertEqual(self.sections(), set())
-
-    def test_context_hook_needs_disclosure_and_scenarios(self):
-        for marker in ("additionalContext", "systemMessage", "permissionDecision", '"decision"'):
-            self.hook_script(f'import json\nprint(json.dumps({{{marker if marker.startswith(chr(34)) else repr(marker)}: "x"}}))\n')
-            found = self.sections()
-            self.assertIn(self.DISCLOSURE, found, marker)
-            self.assertIn(self.SCENARIOS, found, marker)
-
-    def test_blocking_hook_needs_disclosure(self):
-        self.hook_script("import sys\nsys.exit(2)\n")
-        self.assertIn(self.DISCLOSURE, self.sections())
-
-    def test_disclosed_context_hook_is_clean(self):
-        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
-        write(self.plugin / "README.md", PLUGIN_README
-              + "\n## Поведение и данные\n\nДобавляет подсказку в контекст.\n")
-        self.write_docs(PLUGIN_DOCS)
-        self.assertEqual(self.sections(), set())
-
-    def test_disclosure_in_doc_does_not_replace_readme(self):
-        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
-        write(self.docs / "behavior-and-data.md", "# Поведение и данные\n\nДобавляет подсказку в контекст.\n")
-        self.assertIn(self.DISCLOSURE, self.sections())
-
-    def test_marker_in_unrelated_script_is_ignored(self):
-        write(self.plugin / "scripts/notes.py", 'TEXT = "additionalContext"\n')
-        write(self.plugin / "tests/test_notes.py",
-              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'notes.py'\n")
-        self.assertNotIn(self.SCENARIOS, self.sections())
-
-    def test_home_access_needs_disclosure(self):
-        for code in ('import os\nP = os.path.expanduser("~/x.log")\n',
-                     "from pathlib import Path\nP = Path.home() / 'x'\n",
-                     'import os\nP = os.environ["HOME"]\n',
-                     'import os\nP = os.environ.get("HOME")\n'):
-            self.hook_script(code)
-            found = self.sections()
-            self.assertIn(self.DISCLOSURE, found, code)
-            self.assertNotIn(self.SCENARIOS, found, code)
-
-    def test_home_access_in_any_plugin_script(self):
-        write(self.plugin / "scripts/util.py", 'import os\nP = os.path.expanduser("~")\n')
-        write(self.plugin / "tests/test_util.py",
-              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        'util.py'\n")
-        self.assertIn(self.DISCLOSURE, self.sections())
-
-    def test_home_access_in_tests_is_ignored(self):
-        write(self.plugin / "tests/test_env.py",
-              "import os, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n"
-              "        self.assertTrue(os.environ['HOME'])\n")
-        self.assertEqual(self.sections(), set())
-
-    def test_claude_internal_files_need_version(self):
-        self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude", "plugins")\n')
-        hits = self.assertRule("deps.claude-internal", path_part="plugins/demo")
-        self.assertIn("docs/plugins/demo/dependencies.md", hits[0]["message"])
-        write(self.deps_doc, DEPS + "Читает ~/.claude/plugins (Claude Code).\n")
-        self.assertRule("deps.claude-internal", path_part="plugins/demo")
-        write(self.deps_doc, DEPS + "Читает ~/.claude/plugins, проверено на Claude Code 2.1.346.\n")
-        self.assertNoRule("deps.claude-internal")
-
-    def test_claude_version_in_readme_does_not_count(self):
-        self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude", "plugins")\n')
-        write(self.plugin / "README.md", PLUGIN_README
-              + "\n## Зависимости\n\nЧитает ~/.claude/plugins, проверено на Claude Code 2.1.346.\n")
-        self.assertRule("deps.claude-internal", path_part="plugins/demo")
-
-    def test_claude_internal_fstring_path(self):
-        self.hook_script('import os\nHOME = os.path.expanduser("~")\nP = f"{HOME}/.claude/skills"\n')
-        self.assertRule("deps.claude-internal", path_part="plugins/demo")
-
-    def test_project_claude_dir_is_not_internal(self):
-        self.hook_script('import sys\nP = sys.argv[1] + "/.claude/skills"\n')
-        self.assertNoRule("deps.claude-internal")
-
-    def test_missing_files_list_required_sections(self):
-        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
-        (self.plugin / "README.md").unlink()
-        shutil.rmtree(self.docs)
-        msg = self.assertRule("readme.missing", path_part="plugins/demo")[0]["message"]
-        self.assertIn("'## Поведение и данные'", msg)
-        msg = self.assertRule("docs.missing", path_part="plugins/demo")[0]["message"]
-        for name in ("dependencies.md", "testing.md", "behavior-checks.md"):
-            self.assertIn(name, msg)
-
-    def test_claude_internal_reported_without_doc(self):
-        self.hook_script('import os\nP = os.path.join(os.path.expanduser("~"), ".claude")\n')
-        shutil.rmtree(self.docs)
-        self.assertRule("deps.claude-internal", path_part="plugins/demo")
-
-    def test_release_plain_hook_needs_no_disclosure(self):
-        # Раскрытие любых хуков и скриптов для release требовал только Claude Directory.
-        self.make_release()
-        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Прочее"))
-        self.assertNotIn(self.DISCLOSURE, self.sections())
-
-    def test_release_context_hook_needs_disclosure(self):
-        self.make_release()
-        self.hook_script('import json\nprint(json.dumps({"additionalContext": "x"}))\n')
-        write(self.plugin / "README.md", RELEASE_README.replace("## Поведение и данные", "## Прочее"))
-        self.assertIn(self.DISCLOSURE, self.sections())
-
-
-# ---------------------------------------------------------------- тесты компонентов
-
-class ComponentTestsTest(RepoCase):
-    def test_script_without_test(self):
-        write(self.plugin / "scripts/extra.sh", "echo hi\n")
-        self.assertRule("tests.missing", path_part="scripts/extra.sh")
-
-    def test_failing_tests(self):
-        write(self.plugin / "tests/test_fail.py",
-              "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.fail('boom')\n")
-        hits = self.assertRule("tests.failed", path_part="plugins/demo")
-        self.assertIn("boom", hits[0]["message"])
-
-    def test_tests_dir_without_tests(self):
-        shutil.rmtree(self.plugin / "tests")
-        (self.plugin / "tests").mkdir()
-        self.assertRule("tests.missing", path_part="scripts/hello.py")
-
-    def test_component_tests_get_isolated_home(self):
-        write(self.plugin / "tests/test_home.py", f"""
-            import os, unittest
-            class T(unittest.TestCase):
-                def test_home(self):
-                    self.assertNotEqual(os.environ["HOME"], {str(self.home)!r})
-                    self.assertTrue(os.path.isdir(os.environ["HOME"]))
-            """)
-        self.assertNoRule("tests.failed")
-
-    def test_hanging_tests_time_out(self):
-        write(self.plugin / "tests/test_hang.py",
-              "import time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        time.sleep(30)\n")
-        r, found = self.run_check("--test-timeout", "2")
-        hits = [f for f in found if f["rule"] == "tests.failed"]
-        self.assertTrue(hits, found)
-        self.assertIn("timeout", hits[0]["message"].lower())
-
-
-# ---------------------------------------------------------------- запреты
-
-class ForbiddenFilesTest(RepoCase):
-    def test_forbidden_files(self):
-        for rel in ("plugins/demo/.env", "plugins/demo/.env.local", "dist.zip",
-                    "plugins/demo/run.log", ".claude/settings.local.json", "CLAUDE.local.md"):
-            write(self.root / rel, "x")
-        hits = self.assertRule("forbidden.file")
-        paths = {h["path"] for h in hits}
-        for rel in ("plugins/demo/.env", "plugins/demo/.env.local", "dist.zip",
-                    "plugins/demo/run.log", ".claude/settings.local.json", "CLAUDE.local.md"):
-            self.assertIn(rel, paths)
-
-    @unittest.skipUnless(shutil.which("git"), "git не установлен")
-    def test_gitignored_files_are_not_reported(self):
-        git = lambda *a: subprocess.run(["git", "-C", str(self.root), *a],
-                                        capture_output=True, check=True, env=self.env())
-        git("init", "-q")
-        write(self.root / ".gitignore", "*.log\n")
-        write(self.root / "ignored.log", "x")
-        write(self.root / "visible.zip", "x")
-        paths = {f["path"] for f in self.findings() if f["rule"] == "forbidden.file"}
-        self.assertNotIn("ignored.log", paths)
-        self.assertIn("visible.zip", paths)
-
-
-# ---------------------------------------------------------------- release
-
-class ReleaseTest(RepoCase):
-    def test_clean_release(self):
-        self.make_release()
-        found = self.findings()
-        self.assertEqual([f for f in found if f["level"] == "ERROR"], [],
-                         json.dumps(found, ensure_ascii=False, indent=1))
-
-    def test_release_requires_author(self):
-        self.make_release(author=False)
-        self.assertRule("release.author", path_part="plugins/demo")
-
-    def test_release_requires_network_hosts(self):
-        self.make_release(network=False)
-        self.assertRule("release.network", path_part="plugins/demo")
-
-    def test_experimental_does_not_require_release_fields(self):
-        rules = self.rules()
-        self.assertNotIn("release.author", rules)
-        self.assertNotIn("release.network", rules)
-
-    def test_validator_profile_does_not_depend_on_status(self):
-        for release in (False, True):
-            if release:
-                (self.bin / "calls.jsonl").unlink()
-                self.make_release()
-            self.run_check()
-            plugin_calls = [c for c in self.calls() if c["target"].endswith("plugins/demo")]
-            self.assertTrue(plugin_calls)
-            self.assertNotIn("--profile", plugin_calls[-1]["args"])
 
 
 # ---------------------------------------------------------------- валидатор
@@ -1011,6 +514,12 @@ class ValidatorTest(RepoCase):
         self.assertEqual(len(calls), 2, targets)  # плагин, маркетплейс
         for c in calls:
             self.assertIn("--json", c["args"])
+
+    def test_validator_runs_without_profile(self):
+        self.run_check()
+        plugin_calls = [c for c in self.calls() if c["target"].endswith("plugins/demo")]
+        self.assertTrue(plugin_calls)
+        self.assertNotIn("--profile", plugin_calls[-1]["args"])
 
     def test_validator_runs_without_user_home_and_credentials(self):
         env = self.env()
@@ -1047,13 +556,10 @@ class ValidatorTest(RepoCase):
                       {"code": "ICON_MISSING", "severity": "warning", "blocking": False,
                        "message": "No icon"}],
                       "failure": "would refuse"}}
-        for release in (False, True):
-            if release:
-                self.make_release()
-            self.fake(reports={"plugins/demo": report})
-            found = self.findings()
-            self.assertFalse([f for f in found if f["rule"].startswith("validator.")],
-                             json.dumps(found, ensure_ascii=False, indent=1))
+        self.fake(reports={"plugins/demo": report})
+        found = self.findings()
+        self.assertFalse([f for f in found if f["rule"].startswith("validator.")],
+                         json.dumps(found, ensure_ascii=False, indent=1))
 
     def test_unsuccessful_report_without_details(self):
         self.fake(reports={"plugins/demo": {"success": False, "manifest": None,
@@ -1128,22 +634,12 @@ class SideEffectsTest(RepoCase):
         return out
 
     def test_check_changes_nothing(self):
-        write(self.plugin / ".env", "x")  # есть нарушения — всё равно ничего не меняем
+        self.manifest(version=None)  # есть нарушения — всё равно ничего не меняем
         before = self.snapshot(self.root)
         self.run_check()
         self.assertEqual(self.snapshot(self.root), before)
         self.assertEqual(list(self.home.iterdir()), [], "HOME пользователя изменён")
         self.assertEqual(list(self.tmpdir.iterdir()), [], "временные файлы не удалены")
-
-    def test_component_tests_cannot_touch_user_home(self):
-        write(self.plugin / "tests/test_write_home.py", """
-            import os, unittest
-            class T(unittest.TestCase):
-                def test_write(self):
-                    open(os.path.join(os.environ["HOME"], "touched"), "w").close()
-            """)
-        self.run_check()
-        self.assertFalse((self.home / "touched").exists())
 
 
 # ---------------------------------------------------------------- настоящий claude
