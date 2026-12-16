@@ -1,6 +1,6 @@
 # Repo Worker: архитектура
 
-Назначение Plugin, его статус и порядок работы с ним — в
+Назначение Plugin и порядок работы с ним — в
 [README Plugin](../../../plugins/repo-worker/README.md).
 
 Главный агент Claude Code вызывает Skill `repo-worker`, Skill делегирует задачу одному

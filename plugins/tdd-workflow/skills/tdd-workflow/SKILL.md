@@ -2,14 +2,9 @@
 name: tdd-workflow
 description: Orchestrates task implementation through a test-driven development cycle.
 disable-model-invocation: true
-metadata:
-  status: experimental
 ---
 
 # TDD Workflow
-
-> **Status: experimental.** Integrity of approved tests is verified by detection
-> (Git or SHA-256), not enforced by access control. See *Test Integrity*.
 
 ## Objective
 

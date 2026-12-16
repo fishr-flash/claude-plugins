@@ -93,7 +93,7 @@ class RepoCase(unittest.TestCase):
     # --- образец ---
     def build_repo(self):
         r = self.root
-        desc = "Experimental: Demo plugin that greets the user."
+        desc = "Demo plugin that greets the user."
         write(r / ".claude-plugin/marketplace.json", json.dumps({
             "name": "fixture", "owner": {"name": "tester"},
             "plugins": [{"name": "demo", "source": "./plugins/demo", "description": desc}],

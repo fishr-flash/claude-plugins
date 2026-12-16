@@ -1,7 +1,5 @@
 # tdd-workflow
 
-Статус: experimental
-
 Многошаговая разработка по циклу test-driven development с разделением ролей
 между Subagents.
 
