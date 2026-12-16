@@ -35,11 +35,3 @@ Plugins и Skills проекта перечислены в
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки.
 - [AGENTS.md](AGENTS.md) — правила работы агентов в этом репозитории
   ([CLAUDE.md](CLAUDE.md) подключает его для Claude Code).
-
-## Документация Anthropic
-
-- [Plugins](https://docs.claude.com/en/docs/claude-code/plugins)
-- [Plugin marketplaces](https://docs.claude.com/en/docs/claude-code/plugin-marketplaces)
-- [Agent Skills](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview)
-- [Subagents](https://docs.claude.com/en/docs/claude-code/sub-agents)
-- [Hooks](https://docs.claude.com/en/docs/claude-code/hooks)
