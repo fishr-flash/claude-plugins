@@ -3,8 +3,9 @@
 
 Запускает штатный валидатор `claude plugin validate --json` (с временным HOME,
 без учётных данных) и дополняет его проверкой требований разделов 1–3
-CONTRIBUTING.md, которые валидатор не проверяет. Только стандартная библиотека
-Python 3.10+.
+CONTRIBUTING.md, которые валидатор не проверяет. Повышение версий (§2)
+проверяется по изменениям в индексе git относительно HEAD, то есть перед
+коммитом. Только стандартная библиотека Python 3.10+.
 
 Коды выхода: 0 — ошибок нет, 1 — есть ошибки, 2 — проверку нельзя выполнить.
 """
@@ -28,6 +29,7 @@ SEMVER_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
 VALIDATOR_TIMEOUT = 120
+GIT_TIMEOUT = 60
 
 
 @dataclass(frozen=True)
@@ -160,6 +162,30 @@ def parse_frontmatter(text: str):
 
 def valid_semver(version) -> bool:
     return isinstance(version, str) and bool(SEMVER_RE.match(version))
+
+
+def _semver_key(version: str):
+    core, _, pre = version.split("+", 1)[0].partition("-")
+    major, minor, patch = (int(x) for x in core.split("."))
+    # Версия без pre-release выше любой своей pre-release (SemVer 2.0.0, п. 11).
+    pre_key = (1,) if not pre else (0, *(
+        (0, int(p), "") if p.isdigit() else (1, 0, p) for p in pre.split(".")))
+    return (major, minor, patch), pre_key
+
+
+def compare_semver(a: str, b: str) -> int:
+    """Сравнивает версии SemVer по старшинству: <0, 0 или >0. Build metadata не учитывается."""
+    ka, kb = _semver_key(a), _semver_key(b)
+    if ka[0] != kb[0]:
+        return -1 if ka[0] < kb[0] else 1
+    pa, pb = ka[1], kb[1]
+    if pa[0] != pb[0]:
+        return -1 if pa[0] < pb[0] else 1
+    # Обе pre-release: поля по порядку; более короткий набор при равном префиксе младше.
+    for x, y in zip(pa[1:], pb[1:]):
+        if x != y:
+            return -1 if x < y else 1
+    return (len(pa) > len(pb)) - (len(pa) < len(pb))
 
 
 # ------------------------------------------------------------------ модель
@@ -430,6 +456,77 @@ class Checker:
                 self.add(ERROR, "hooks.path", f,
                          f"{event}: абсолютный или внешний путь {t}; используйте ${{CLAUDE_PLUGIN_ROOT}}")
 
+    # ------------------------------------------------------------------ повышение версии
+    def git(self, *args, stdin: bytes = b"") -> subprocess.CompletedProcess:
+        env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")  # только чтение: индекс не обновляется
+        try:
+            return subprocess.run(["git", "-C", str(self.root), *args], input=stdin,
+                                  capture_output=True, env=env, timeout=GIT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise CheckError(f"git {args[0]} не ответил за {GIT_TIMEOUT} с")
+
+    def git_text(self, *args, stdin: bytes = b"") -> str:
+        r = self.git(*args, stdin=stdin)
+        if r.returncode != 0:
+            raise CheckError(f"git {' '.join(args)}: {r.stderr.decode('utf-8', 'replace').strip()}")
+        return r.stdout.decode("utf-8")
+
+    def git_version(self, spec: str):
+        """(found, version, problem) манифеста из ревизии или индекса."""
+        r = self.git("show", spec)
+        if r.returncode != 0:
+            return False, None, None
+        try:
+            data = json.loads(r.stdout.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as e:
+            return True, None, f"некорректный JSON: {e}"
+        if not isinstance(data, dict):
+            return True, None, "манифест не является объектом JSON"
+        return True, data.get("version"), None
+
+    def check_version_bumps(self):
+        """CONTRIBUTING.md §2: изменения Plugin в индексе требуют повышения version.
+
+        Сравнивает индекс с базовой ревизией HEAD. Вне git-репозитория
+        проверка не выполняется.
+        """
+        if shutil.which("git") is None:
+            if (self.root / ".git").exists():
+                raise CheckError("не найден git: проверить повышение версий нельзя")
+            return
+        r = self.git("rev-parse", "--is-inside-work-tree")
+        if r.returncode != 0 or r.stdout.strip() != b"true":
+            return
+        has_head = self.git("rev-parse", "--verify", "-q", "HEAD").returncode == 0
+        base = "HEAD" if has_head else self.git_text("hash-object", "-t", "tree", "--stdin").strip()
+        changed = self.git_text("diff", "--cached", "--name-only", "--no-renames", "--relative",
+                                "-z", base).split("\0")
+        names = sorted({parts[1] for parts in (Path(p).parts for p in changed if p)
+                        if len(parts) >= 3 and parts[0] == "plugins"})
+        for name in names:
+            plugin_dir = f"plugins/{name}"
+            if not self.git_text("ls-files", "--cached", "-z", "--", f"{plugin_dir}/"):
+                continue  # плагин удалён целиком
+            manifest = f"./{plugin_dir}/.claude-plugin/plugin.json"
+            base_v = self.git_version(f"HEAD:{manifest}")[1] if has_head else None
+            base_v = base_v if valid_semver(base_v) else None
+            base_label = f"{base_v} (HEAD)" if base_v else "нет"
+            found, new_v, problem = self.git_version(f":{manifest}")
+            where = self.root / plugin_dir
+            if not found or problem:
+                self.add(ERROR, "version.bump", where,
+                         f"плагин {name}: в индексе "
+                         f"{'некорректный plugin.json (' + problem + ')' if problem else 'нет plugin.json'}; "
+                         f"базовая версия {base_label}, проверяемая — нет")
+            elif not valid_semver(new_v):
+                self.add(ERROR, "version.bump", where,
+                         f"плагин {name}: проверяемая версия {new_v!r} в индексе не semver; "
+                         f"базовая версия {base_label}")
+            elif base_v and compare_semver(new_v, base_v) <= 0:
+                self.add(ERROR, "version.bump", where,
+                         f"плагин {name}: версия в индексе {new_v} не выше базовой {base_v} (HEAD); "
+                         f"повысьте version в plugin.json в том же наборе изменений")
+
     # ------------------------------------------------------------------ запуск
     def run(self) -> list[Finding]:
         self.collect()
@@ -439,6 +536,7 @@ class Checker:
         self.check_docs()
         for p in self.plugins.values():
             self.check_hooks(p)
+        self.check_version_bumps()
         unique = sorted(set(self.findings), key=lambda f: (f.path, f.rule, f.message))
         return unique
 

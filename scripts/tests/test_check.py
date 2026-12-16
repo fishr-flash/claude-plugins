@@ -315,6 +315,19 @@ class SemverTest(unittest.TestCase):
         for v in ("", "1", "1.0", "v1.0.0", "01.0.0", "1.0.0.0", 1):
             self.assertFalse(check.valid_semver(v), v)
 
+    def test_precedence_order(self):
+        # Порядок из спецификации SemVer 2.0.0, п. 11.
+        order = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta",
+                 "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1",
+                 "1.1.0", "2.0.0", "10.0.0"]
+        for lower, higher in zip(order, order[1:]):
+            self.assertLess(check.compare_semver(lower, higher), 0, (lower, higher))
+            self.assertGreater(check.compare_semver(higher, lower), 0, (higher, lower))
+
+    def test_build_metadata_ignored(self):
+        self.assertEqual(check.compare_semver("1.0.0+a", "1.0.0+b"), 0)
+        self.assertEqual(check.compare_semver("1.0.0", "1.0.0+build.5"), 0)
+
 
 # ---------------------------------------------------------------- весь прогон
 
@@ -476,6 +489,179 @@ class DocsTest(RepoCase):
         found = self.findings()
         self.assertFalse([f for f in found if ".claude/skills" in f["path"]],
                          json.dumps(found, ensure_ascii=False, indent=1))
+
+
+# ---------------------------------------------------------------- повышение версии
+
+@unittest.skipUnless(shutil.which("git"), "git не установлен")
+class VersionBumpTest(RepoCase):
+    """CONTRIBUTING.md §2: изменение файлов Plugin в индексе требует повышения version."""
+
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q")
+        self.commit_all()
+
+    def git(self, *args, check=True):
+        env = self.env()
+        env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                   GIT_CONFIG_NOSYSTEM="1")
+        return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True,
+                              text=True, env=env, check=check)
+
+    def commit_all(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+
+    def stage(self, *paths):
+        self.git("add", "-A", "--", *paths)
+
+    def edit_readme(self, path="plugins/demo/README.md"):
+        f = self.root / path
+        f.write_text(f.read_text() + "\nНовая строка.\n")
+        return path
+
+    def bumps(self):
+        return [f for f in self.findings() if f["rule"] == "version.bump"]
+
+    def add_plugin(self, name, version="0.1.0"):
+        p = self.root / "plugins" / name
+        write(p / ".claude-plugin/plugin.json",
+              json.dumps({"name": name, "version": version, "description": "Other plugin."}))
+        write(p / "README.md", f"# {name}\n")
+        self.marketplace(lambda d: d["plugins"].append(
+            {"name": name, "source": f"./plugins/{name}", "description": "Other plugin."}))
+        return p
+
+    # --- без изменений плагинов ---
+    def test_nothing_staged(self):
+        self.assertEqual(self.bumps(), [])
+
+    def test_change_outside_plugins(self):
+        write(self.root / "docs/notes.md", "x\n")
+        self.stage("docs")
+        self.assertEqual(self.bumps(), [])
+
+    def test_unstaged_change_ignored(self):
+        self.edit_readme()
+        self.assertEqual(self.bumps(), [])
+
+    def test_not_a_git_repository(self):
+        shutil.rmtree(self.root / ".git")
+        self.edit_readme()
+        self.assertEqual(self.bumps(), [])
+
+    # --- изменение без повышения ---
+    def test_plugin_readme_change_requires_bump(self):
+        self.stage(self.edit_readme())
+        hits = self.bumps()
+        self.assertEqual([f["path"] for f in hits], ["plugins/demo"], hits)
+        self.assertEqual(hits[0]["level"], "ERROR")
+
+    def test_skill_readme_change_requires_bump(self):
+        self.stage(self.edit_readme("plugins/demo/skills/greet/README.md"))
+        self.assertEqual([f["path"] for f in self.bumps()], ["plugins/demo"])
+
+    def test_new_file_in_plugin_requires_bump(self):
+        write(self.plugin / "commands/hi.md", "---\nname: hi\ndescription: Say hi.\n---\n\nHi.\n")
+        self.stage("plugins/demo")
+        self.assertEqual([f["path"] for f in self.bumps()], ["plugins/demo"])
+
+    def test_deleted_file_in_plugin_requires_bump(self):
+        self.git("rm", "-q", "plugins/demo/scripts/hello.py")
+        self.assertEqual([f["path"] for f in self.bumps()], ["plugins/demo"])
+
+    def test_bump_only_in_working_tree_is_not_counted(self):
+        self.stage(self.edit_readme())
+        self.manifest(version="0.1.1")
+        self.assertEqual([f["path"] for f in self.bumps()], ["plugins/demo"])
+
+    def test_lower_version_message_names_plugin_and_versions(self):
+        self.manifest(version="0.0.9")
+        self.stage(self.edit_readme(), "plugins/demo/.claude-plugin/plugin.json")
+        hits = self.bumps()
+        self.assertEqual(len(hits), 1, hits)
+        msg = hits[0]["message"]
+        for part in ("demo", "0.1.0", "0.0.9"):
+            self.assertIn(part, msg)
+
+    def test_prerelease_of_same_version_is_lower(self):
+        self.manifest(version="0.1.0-rc.1")
+        self.stage("plugins/demo")
+        self.assertEqual(len(self.bumps()), 1)
+
+    def test_build_metadata_is_not_a_bump(self):
+        self.manifest(version="0.1.0+build.2")
+        self.stage("plugins/demo")
+        self.assertEqual(len(self.bumps()), 1)
+
+    def test_invalid_json_in_index(self):
+        (self.plugin / ".claude-plugin/plugin.json").write_text("{broken")
+        self.stage("plugins/demo")
+        hits = self.bumps()
+        self.assertEqual([f["path"] for f in hits], ["plugins/demo"], hits)
+
+    # --- корректное повышение ---
+    def test_staged_bump_passes(self):
+        self.manifest(version="0.1.1")
+        self.stage(self.edit_readme(), "plugins/demo/.claude-plugin/plugin.json")
+        self.assertEqual(self.bumps(), [])
+
+    def test_release_after_prerelease_passes(self):
+        self.manifest(version="0.2.0-rc.1")
+        self.commit_all()
+        self.manifest(version="0.2.0")
+        self.stage("plugins/demo")
+        self.assertEqual(self.bumps(), [])
+
+    # --- несколько плагинов ---
+    def test_each_plugin_checked_separately(self):
+        self.add_plugin("other")
+        self.commit_all()
+        self.manifest(version="0.2.0")
+        self.edit_readme()
+        self.edit_readme("plugins/other/README.md")
+        self.stage("plugins")
+        hits = self.bumps()
+        self.assertEqual([f["path"] for f in hits], ["plugins/other"], hits)
+        self.assertIn("other", hits[0]["message"])
+
+    # --- новый и удалённый плагин ---
+    def test_new_plugin_with_valid_version_passes(self):
+        self.add_plugin("fresh", "0.1.0")
+        self.stage("plugins/fresh", ".claude-plugin")
+        self.assertEqual(self.bumps(), [])
+
+    def test_new_plugin_with_invalid_version_fails(self):
+        self.add_plugin("fresh", "1.0")
+        self.stage("plugins/fresh", ".claude-plugin")
+        hits = self.bumps()
+        self.assertEqual([f["path"] for f in hits], ["plugins/fresh"], hits)
+        self.assertIn("1.0", hits[0]["message"])
+
+    def test_repository_without_commits(self):
+        shutil.rmtree(self.root / ".git")
+        self.git("init", "-q")
+        self.stage(".")
+        self.assertEqual(self.bumps(), [])
+
+    def test_deleted_plugin_needs_no_bump(self):
+        self.git("rm", "-rq", "plugins/demo")
+        self.marketplace(lambda d: d.update(plugins=[]))
+        self.stage(".claude-plugin")
+        self.assertEqual(self.bumps(), [])
+
+    def test_manifest_removed_from_remaining_plugin_fails(self):
+        self.git("rm", "-q", "plugins/demo/.claude-plugin/plugin.json")
+        self.assertEqual([f["path"] for f in self.bumps()], ["plugins/demo"])
+
+    # --- без побочных эффектов ---
+    def test_check_does_not_touch_index(self):
+        self.stage(self.edit_readme())
+        index = (self.root / ".git/index").read_bytes()
+        self.run_check()
+        self.assertEqual((self.root / ".git/index").read_bytes(), index)
 
 
 # ---------------------------------------------------------------- пути hooks
