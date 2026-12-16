@@ -9,8 +9,8 @@ Skills, Subagents, команд и hooks. Обзор и установка — �
 ## 1. Структура
 
 - Один Plugin — одна папка `plugins/<name>/`. Манифест —
-  `plugins/<name>/.claude-plugin/plugin.json` с полями `name`, `version` (semver)
-  и `description`.
+  `plugins/<name>/.claude-plugin/plugin.json` с полями `name`, `version` (semver),
+  `description` и `author` (объект с непустым `name`).
 - Компоненты лежат в корне Plugin: `skills/<skill>/SKILL.md`, `agents/<agent>.md`,
   `commands/<cmd>.md`, `hooks/hooks.json`, `scripts/`, `tests/`.
 - Skills существуют только в составе Plugins.

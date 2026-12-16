@@ -100,7 +100,8 @@ class RepoCase(unittest.TestCase):
         }, indent=2))
         p = r / "plugins/demo"
         write(p / ".claude-plugin/plugin.json", json.dumps(
-            {"name": "demo", "version": "0.1.0", "description": desc}, indent=2))
+            {"name": "demo", "version": "0.1.0", "description": desc,
+             "author": {"name": "tester"}}, indent=2))
         write(p / "README.md", PLUGIN_README)
         write(p / "skills/greet/SKILL.md", """
             ---
@@ -416,6 +417,25 @@ class MetadataTest(RepoCase):
     def test_version_invalid(self):
         self.manifest(version="1.0")
         self.assertRule("version.semver", path_part="plugins/demo")
+
+    def test_author_missing(self):
+        self.manifest(author=None)
+        self.assertRule("author.missing", path_part="plugins/demo")
+
+    def test_author_not_object(self):
+        self.manifest(author="tester")
+        self.assertRule("author.missing", path_part="plugins/demo")
+
+    def test_author_name_empty(self):
+        self.manifest(author={"name": " "})
+        self.assertRule("author.missing", path_part="plugins/demo")
+
+    def test_author_without_name(self):
+        self.manifest(author={"email": "t@example.com"})
+        self.assertRule("author.missing", path_part="plugins/demo")
+
+    def test_author_present(self):
+        self.assertNoRule("author.missing")
 
     def test_invalid_frontmatter(self):
         self.skill().write_text("# no frontmatter\n")

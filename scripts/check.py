@@ -402,6 +402,9 @@ class Checker:
             v = p.manifest.get("version")
             if not valid_semver(v):
                 self.add(ERROR, "version.semver", p.path, f"version {v!r} не semver")
+            a = p.manifest.get("author")
+            if not (isinstance(a, dict) and isinstance(a.get("name"), str) and a["name"].strip()):
+                self.add(ERROR, "author.missing", p.path, "нет author с непустым name в plugin.json")
         for c in self.components():
             if c.fields is None:
                 continue
