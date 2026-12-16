@@ -8,9 +8,10 @@
 
 ## Принцип решения
 
-Skill [`repo-worker`](skills/repo-worker/README.md) выбирает Subagent Plugin по типу
-задачи, передаёт ему запрос и возвращает пользователю результат. Поддерживается ли
-указанная в запросе площадка, проверяет Subagent.
+Skill [`repo-worker`](skills/repo-worker/README.md) по существу задачи выбирает
+между Subagents [`repo-own-agent`](../../docs/plugins/repo-worker/agents/repo-own-agent/behavior.md)
+и [`repo-external-agent`](../../docs/plugins/repo-worker/agents/repo-external-agent/behavior.md),
+передаёт выбранному запрос и возвращает пользователю результат.
 
 ## Использование
 

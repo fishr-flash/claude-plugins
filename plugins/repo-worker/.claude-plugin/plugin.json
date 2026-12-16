@@ -1,5 +1,5 @@
 {
   "name": "repo-worker",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Routes requests to create a new user-owned repository on GitHub or to deploy a third-party repository in a local isolated environment to the matching subagent."
 }
