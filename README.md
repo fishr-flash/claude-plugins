@@ -30,7 +30,7 @@ Plugins и Skills проекта перечислены в
 
 ## Документация
 
-- [docs/context.md](docs/context.md) — точка входа в проектную документацию.
+- [docs/documentation.md](docs/documentation.md) — точка входа в документацию проекта.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки.
 - [AGENTS.md](AGENTS.md) — правила работы агентов в этом репозитории
   ([CLAUDE.md](CLAUDE.md) подключает его для Claude Code).
