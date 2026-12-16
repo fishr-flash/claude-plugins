@@ -10,7 +10,7 @@
     {
       "name": "repo-worker",
       "source": "./plugins/repo-worker",
-      "description": "Routes requests to create a new user-owned repository or to import a third-party repository into an isolated environment through the repo-worker skill to stub subagents; the stubs only return readiness markers."
+      "description": "Routes requests to create a new user-owned repository on GitHub or to deploy a third-party repository in a local isolated environment to the matching subagent."
     },
     {
       "name": "tdd-workflow",

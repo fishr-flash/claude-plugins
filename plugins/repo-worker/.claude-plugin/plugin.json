@@ -1,5 +1,5 @@
 {
   "name": "repo-worker",
-  "version": "0.3.1",
-  "description": "Routes requests to create a new user-owned repository or to import a third-party repository into an isolated environment through the repo-worker skill to stub subagents; the stubs only return readiness markers."
+  "version": "0.3.2",
+  "description": "Routes requests to create a new user-owned repository on GitHub or to deploy a third-party repository in a local isolated environment to the matching subagent."
 }

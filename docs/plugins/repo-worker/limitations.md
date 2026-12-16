@@ -1,8 +1,8 @@
 # Repo Worker: ограничения
 
-- Подавить все инструменты Subagent-заглушки штатно нельзя (`tools` без инструментов
-  не запускается), поэтому их набор инструментов минимален
-  ([repo-own-agent](agents/repo-own-agent/behavior.md),
+- `[Временно]` Подавить все инструменты Subagent штатно нельзя (`tools` без
+  инструментов не запускается), поэтому у временной реализации Subagents набор
+  инструментов минимален ([repo-own-agent](agents/repo-own-agent/behavior.md),
   [repo-external-agent](agents/repo-external-agent/behavior.md)), а запрет действий
   задан инструкцией.
 - Главный агент видит описания Subagents и теоретически может вызвать их напрямую,

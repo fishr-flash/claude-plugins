@@ -21,7 +21,6 @@
 
 - Plugin [repo-worker](../plugins/repo-worker/README.md)
   - [Архитектура](plugins/repo-worker/architecture.md)
-  - [Функциональность](plugins/repo-worker/functionality.md)
   - [Ограничения](plugins/repo-worker/limitations.md)
   - [Зависимости](plugins/repo-worker/dependencies.md)
   - [Тесты](plugins/repo-worker/testing.md)

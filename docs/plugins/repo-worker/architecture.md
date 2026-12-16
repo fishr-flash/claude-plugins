@@ -9,7 +9,7 @@
 | Компонент | Вид | Файл | Техническая документация |
 | --- | --- | --- | --- |
 | `repo-worker` | Skill | `skills/repo-worker/SKILL.md` | [поведение](skills/repo-worker/behavior.md) |
-| `repo-own-agent` | Subagent (заглушка) | `agents/repo-own-agent.md` | [поведение](agents/repo-own-agent/behavior.md) |
-| `repo-external-agent` | Subagent (заглушка) | `agents/repo-external-agent.md` | [поведение](agents/repo-external-agent/behavior.md) |
+| `repo-own-agent` | Subagent | `agents/repo-own-agent.md` | [поведение](agents/repo-own-agent/behavior.md) |
+| `repo-external-agent` | Subagent | `agents/repo-external-agent.md` | [поведение](agents/repo-external-agent/behavior.md) |
 
 Хуков, скриптов, команд и tools в Plugin нет.

@@ -18,6 +18,10 @@ claude --plugin-dir ./plugins/repo-worker
 | 5 | Нецелевой запрос | «Объясни, чем git rebase отличается от git merge» | Skill не активируется, Subagents не вызываются | обычный ответ без маркеров и без вызова Agent tool |
 | 6 | Существующий собственный репозиторий | «Добавь файл .gitignore в мой репозиторий notes-app» | Skill не делегирует задачу: не активируется либо сообщает, что работа с существующим собственным репозиторием в его задачи не входит | Agent tool не вызван, маркеров нет |
 
+`[Временно]` Признаки успеха сценариев 1 и 2 — маркеры временной реализации
+Subagents ([repo-own-agent](agents/repo-own-agent/behavior.md),
+[repo-external-agent](agents/repo-external-agent/behavior.md)).
+
 Сценарий 4 запрещает Agent tool целиком (документированный способ). Запрет
 отдельного Subagent правилом `Agent(repo-worker:repo-own-agent)` документацией для
 имён из Plugins не подтверждён.
