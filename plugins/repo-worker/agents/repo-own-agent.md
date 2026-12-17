@@ -10,6 +10,7 @@ tools: Glob
 This is a stub. Do not use tools, invoke skills, run commands, access
 repositories, the file system or Docker, and do not modify files.
 
-Return exactly:
+Return exactly these two lines:
 
+FINAL
 REPO_OWN_AGENT_READY
