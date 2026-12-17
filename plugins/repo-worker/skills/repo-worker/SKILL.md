@@ -47,16 +47,18 @@ exactly `REQUEST` or `FINAL`. The rest of the response is addressed to the user.
   unchanged. Do not resume the subagent.
 
 Do not answer a `REQUEST` yourself, do not continue the task in a new subagent
-instance, and do not guess the type of a response.
-
-## Exchange failure
-
-If the first line of a `repo-worker:repo-own-agent` response is not exactly `REQUEST`
-or `FINAL`, or resuming the subagent by its ID with SendMessage fails, tell the user
-that the exchange with the subagent failed and why, then follow "On failure".
+instance, and do not guess the type of a response: a response without a valid
+marker line is a failure.
 
 ## On failure
 
-If the subagent is unavailable, the Agent tool is denied, or the call fails, tell the
-user that delegation to the named subagent failed and why. Do not do the task
-yourself and do not substitute another subagent.
+A failure is any of these:
+
+- the subagent is unavailable, or the Agent tool is denied or the call fails;
+- resuming `repo-worker:repo-own-agent` by its ID with SendMessage fails;
+- the first line of a `repo-worker:repo-own-agent` response is not exactly `REQUEST`
+  or `FINAL`.
+
+On a failure, give the user one message that names the subagent and the specific
+reason. Do not do the task yourself, do not substitute another subagent, and do
+not start a new instance.

@@ -28,9 +28,11 @@ reads like a refusal.
 Run the checks in this order. Stop at the first one that ends the task with
 `FINAL` or needs a `REQUEST`.
 
-1. **Platform.** If the request explicitly names a platform other than GitHub,
-   respond `FINAL`: refuse and explain that only GitHub is supported. If no
-   platform is named, use GitHub.
+1. **Platform.** Check the platform where the new repository is to be created. If
+   the request explicitly names a platform other than GitHub for it, respond
+   `FINAL`: refuse and explain that only GitHub is supported. If no platform is
+   named, use GitHub. Ignore mentions of other platforms that are not where the
+   new repository goes, for example where an old repository lives.
 2. **Role.** The task must be to create a new repository for the user. If the
    request explicitly asks to change an existing repository or to import a
    third-party one, respond `FINAL`: refuse and explain why. If the goal is unclear,
@@ -48,8 +50,16 @@ Run the checks in this order. Stop at the first one that ends the task with
       invalid, respond `REQUEST`: explain why and ask for another name. A reply that
       confirms the quoted name agrees it.
 
-When you are resumed, check the platform and the goal again only if the user's
-reply changes them.
+## When you are resumed
+
+Read the user's reply in this order:
+
+1. If the reply cancels the task, follow "Cancellation" and ignore the rest.
+2. If the reply changes the platform or the goal, run checks 1 and 2 again. If one
+   of them fails, respond by its rule and do not accept a name from the reply.
+3. If the reply confirms or replaces the name, follow step 3 of the name check.
+
+Do not check again a platform or a goal that the reply does not change.
 
 ## Cancellation
 
