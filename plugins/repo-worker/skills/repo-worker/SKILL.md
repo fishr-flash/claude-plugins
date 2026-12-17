@@ -1,6 +1,6 @@
 ---
 name: repo-worker
-description: Use when creating a new user-owned repository or importing a third-party repository into an isolated environment.
+description: Use when creating a new user-owned repository (only on GitHub) or importing a third-party repository into an isolated environment.
 metadata:
   requires: agent:repo-own-agent, agent:repo-external-agent
 ---

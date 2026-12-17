@@ -11,7 +11,7 @@ Skill-маршрутизатор Plugin [repo-worker](../../README.md).
 
 Skill по существу задачи выбирает Subagent и делегирует ему задачу:
 
-- создание нового собственного репозитория пользователя —
+- создание нового собственного репозитория пользователя на GitHub —
   [`repo-own-agent`](../../../../docs/plugins/repo-worker/agents/repo-own-agent/behavior.md);
 - развёртывание стороннего репозитория в локальной изолированной среде —
   [`repo-external-agent`](../../../../docs/plugins/repo-worker/agents/repo-external-agent/behavior.md).
