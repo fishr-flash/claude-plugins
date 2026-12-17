@@ -1,6 +1,6 @@
 {
   "name": "repo-worker",
-  "version": "0.3.12",
+  "version": "0.3.13",
   "description": "Routes requests to create a new user-owned repository on GitHub or to deploy a third-party repository in a local isolated environment to the matching subagent.",
   "author": {
     "name": "fishr-flash"
