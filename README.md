@@ -34,3 +34,11 @@ Plugins и Skills проекта перечислены в
 - [CONTRIBUTING.md](CONTRIBUTING.md) — правила разработки.
 - [AGENTS.md](AGENTS.md) — правила работы агентов в этом репозитории
   ([CLAUDE.md](CLAUDE.md) подключает его для Claude Code).
+
+## Лицензия
+
+Copyright (C) 2026 fishr-flash
+
+Проект распространяется на условиях GNU Affero General Public License v3.0
+без права применять более поздние версии (`AGPL-3.0-only`); текст лицензии —
+в [LICENSE](LICENSE).
