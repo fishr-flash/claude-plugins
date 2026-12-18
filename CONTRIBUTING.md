@@ -5,6 +5,7 @@ Skills, Subagents, команд и hooks. Обзор и установка — �
 правила для агентов — в [AGENTS.md](AGENTS.md).
 
 Компоненты устанавливаются в Claude Code из маркетплейса этого репозитория.
+Окружение разработки — Dev Container: [docs/development-environment.md](docs/development-environment.md).
 
 ## 1. Структура
 
