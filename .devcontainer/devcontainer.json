@@ -1,0 +1,23 @@
+{
+  // Окружение разработки: docs/development-environment.md
+  "name": "claude-plugins",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "vscode",
+  "containerEnv": {
+    "LANG": "C.UTF-8",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
+  // Именованные тома: вход в Claude Code и GitHub CLI сохраняется
+  // при пересоздании контейнера. Для ~/.codex том не подключается.
+  "mounts": [
+    "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
+    "source=gh-config-${devcontainerId},target=/home/vscode/.config/gh,type=volume"
+  ],
+  // Отключает синхронизацию плагинов claude.ai в .claude/settings.local.json.
+  "postCreateCommand": "python3 .devcontainer/init_claude_settings.py",
+  "customizations": {
+    "vscode": {
+      "extensions": ["anthropic.claude-code", "ms-python.python"]
+    }
+  }
+}
