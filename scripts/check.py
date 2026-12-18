@@ -58,7 +58,9 @@ def _scalar(raw: str):
             return s.strip('"')
     if s[0] == "'":
         return s[1:-1].replace("''", "'") if s.endswith("'") and len(s) > 1 else s
-    s = re.sub(r"\s+#.*$", "", s)
+    comment = re.search(r"\s#", s)
+    if comment:
+        s = s[:comment.start()].rstrip()
     if s.startswith("[") and s.endswith("]"):
         inner = s[1:-1].strip()
         return [_scalar(x) for x in inner.split(",")] if inner else []
@@ -81,7 +83,7 @@ def _scalar(raw: str):
     return s
 
 
-_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:\s+(.*))?$")
+_KEY_RE = re.compile(r"^([A-Za-z0-9_-]+):(?:\s(.*))?$")
 
 
 def _parse_block(lines, start, indent, problems):

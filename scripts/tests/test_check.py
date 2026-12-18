@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
@@ -287,6 +288,34 @@ class FrontmatterParserTest(unittest.TestCase):
             """)
         self.assertEqual(problems, [])
         self.assertEqual(fm["name"], "demo")
+
+    def test_inline_comment_needs_preceding_whitespace(self):
+        fm, _, problems = self.parse("""
+            ---
+            a: demo \t  # trailing
+            b: x#y
+            c: 1   # number
+            d:\t\tvalue
+            ---
+            """)
+        self.assertEqual(problems, [])
+        self.assertEqual(fm["a"], "demo")
+        self.assertEqual(fm["b"], "x#y")
+        self.assertEqual(fm["c"], 1)
+        self.assertEqual(fm["d"], "value")
+
+    def test_long_whitespace_is_parsed_in_linear_time(self):
+        # Регулярки без катастрофического бэктрекинга: квадратичная версия
+        # тратит на такие строки секунды.
+        n = 50_000
+        cases = [
+            lambda: check.parse_frontmatter("---\nname: a" + " " * n + "b\n---\n"),
+            lambda: check._KEY_RE.match("a:" + " " * n + "x\ny"),
+        ]
+        for case in cases:
+            start = time.perf_counter()
+            case()
+            self.assertLess(time.perf_counter() - start, 0.5)
 
     def test_missing_frontmatter(self):
         fm, body, problems = check.parse_frontmatter("# Title\n")
