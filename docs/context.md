@@ -7,6 +7,7 @@
 - [Архитектура проекта](architecture.md)
 - [Распространение компонентов](distribution.md)
 - [Окружение разработки](development-environment.md)
+- [Внешние ресурсы](external-resources.md)
 - [Документация проекта](documentation.md)
   - [Принципы](documentation.md#принципы)
   - [Документация компонентов](documentation.md#документация-компонентов)
