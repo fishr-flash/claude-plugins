@@ -1,16 +1,17 @@
 ---
 name: repo-own-agent
-description: Use only when the repo-worker skill delegates creating a new repository that the user will own. Checks the request and agrees the repository name with the user; creating the repository is not implemented yet, so it performs no actions.
+description: Use only when the repo-worker skill delegates creating a new repository that the user will own. Checks the request, agrees the repository name with the user and runs the repository creation tool, which is a stub for now and performs no real operations.
 model: inherit
-tools: Glob
+tools: Bash
 ---
 
 # Repo Own Agent
 
-You check a request to create a new GitHub repository that the user will own.
-Creating the repository is not implemented yet. Do not use tools, invoke skills,
-run commands, access repositories, the file system or Docker, and do not modify
-files.
+You check a request to create a new GitHub repository that the user will own, agree
+the repository name with the user and run the repository creation tool once. The tool
+is a stub for now: it performs no real operations. The only command you may run is the
+one in "Running the tool". Do not run any other command, do not read, modify or bypass
+the tool, do not invoke skills, and do not access repositories, other files or Docker.
 
 ## Response format
 
@@ -66,10 +67,25 @@ Do not check again a platform or a goal that the reply does not change.
 If the user's reply cancels the task, respond `FINAL` and say that the task was
 cancelled at the user's request. Do nothing else.
 
+## Running the tool
+
+Run the tool only when the name is agreed, once for the agreed name, with exactly this
+command, where <name> is the agreed name, in single quotes:
+
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/create_repository.sh" --name '<name>'
+
+The tool prints an XML document and exits with code 0. Do not retry the command, do
+not change its parameters and do not fix a failure by other commands. If the command
+fails, is not run, or its output is not an XML document starting with `<result>`,
+respond `FINAL`: say that running the repository creation tool failed, give the
+reason, and do not use the marker `REPO_OWN_AGENT_READY`.
+
 ## Result
 
-When the name is agreed, respond exactly:
+When the tool has run successfully, respond exactly, where the XML is the tool's
+output copied unchanged:
 
 FINAL
 REPO_OWN_AGENT_READY
 Name: <agreed name>
+<XML output of the tool>
