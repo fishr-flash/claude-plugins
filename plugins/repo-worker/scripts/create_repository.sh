@@ -2,7 +2,11 @@
 # Инструмент-заглушка создания репозитория: операций не выполняет.
 # Вызов: bash create_repository.sh --name <имя>
 # Результат: XML в stdout, код 0. Ошибка параметров: сообщение в stderr, код 2.
-# Совместим с bash 3.2.
+# Совместим с bash 3.2. Внешних команд не использует.
+
+# В bash 5.2+ опция patsub_replacement по умолчанию включена и придаёт `&` в замене
+# смысл найденного фрагмента; в bash 3.2 опции нет.
+shopt -u patsub_replacement 2>/dev/null || true
 
 fail() {
   echo "create_repository: $1" >&2
@@ -10,7 +14,11 @@ fail() {
 }
 
 xml_escape() {
-  printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
+  local s=$1
+  s=${s//&/&amp;}
+  s=${s//</&lt;}
+  s=${s//>/&gt;}
+  printf '%s' "$s"
 }
 
 name=""
@@ -33,4 +41,7 @@ done
 [ "$have_name" -eq 1 ] || fail "parameter --name is required"
 [ -n "$name" ] || fail "parameter --name must not be empty"
 
-printf '<result>\n  <status>stub</status>\n  <name>%s</name>\n</result>\n' "$(xml_escape "$name")"
+escaped_name=$(xml_escape "$name") || fail "cannot escape name"
+[ -n "$escaped_name" ] || fail "escaped name is empty"
+
+printf '<result>\n  <status>stub</status>\n  <name>%s</name>\n</result>\n' "$escaped_name"

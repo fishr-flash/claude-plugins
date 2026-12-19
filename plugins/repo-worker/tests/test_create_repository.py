@@ -1,5 +1,6 @@
 """Тесты заглушки инструмента create_repository.sh."""
 
+import shutil
 import subprocess
 import unittest
 import xml.etree.ElementTree as ET
@@ -8,10 +9,10 @@ from pathlib import Path
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "create_repository.sh"
 
 
-def run(*args):
+def run(*args, env=None):
     return subprocess.run(
         ["bash", str(SCRIPT), *args],
-        capture_output=True, text=True, timeout=30, check=False)
+        capture_output=True, text=True, timeout=30, check=False, env=env)
 
 
 class CreateRepositoryStubTest(unittest.TestCase):
@@ -34,6 +35,25 @@ class CreateRepositoryStubTest(unittest.TestCase):
     def test_xml_special_characters_are_escaped(self):
         root = ET.fromstring(run("--name", "a&b<c>d").stdout)
         self.assertEqual(root.findtext("name"), "a&b<c>d")
+
+    def test_special_characters_mixed_and_repeated_are_escaped(self):
+        name = "<a>&&<b>&lt;>>&<<&amp;"
+        proc = run("--name", name)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(
+            "<name>&lt;a&gt;&amp;&amp;&lt;b&gt;&amp;lt;&gt;&gt;&amp;&lt;&lt;&amp;amp;</name>",
+            proc.stdout)
+        self.assertEqual(ET.fromstring(proc.stdout).findtext("name"), name)
+
+    def test_works_without_external_commands(self):
+        bash = shutil.which("bash")
+        self.assertIsNotNone(bash)
+        proc = subprocess.run(
+            [bash, str(SCRIPT), "--name", "a&b<c>d"],
+            capture_output=True, text=True, timeout=30, check=False,
+            env={"PATH": ""})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(ET.fromstring(proc.stdout).findtext("name"), "a&b<c>d")
 
     def test_missing_name_fails_without_result(self):
         proc = run()
