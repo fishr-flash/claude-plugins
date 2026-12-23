@@ -27,6 +27,7 @@
   - Subagent `repo-own-agent`
     - [Поведение](plugins/repo-worker/agents/repo-own-agent/behavior.md)
     - [Проверки](plugins/repo-worker/agents/repo-own-agent/checks.md)
+    - [Инструмент создания репозитория](plugins/repo-worker/agents/repo-own-agent/repository-creation-tool.md)
   - Subagent `repo-external-agent`
     - [Поведение](plugins/repo-worker/agents/repo-external-agent/behavior.md)
 - Plugin [tdd-workflow](../plugins/tdd-workflow/README.md)
