@@ -47,8 +47,8 @@ claude --plugin-dir ./plugins/repo-worker
 | 16 | `[Не реализовано]` Занятое имя | запрос из сценария 15 с именем существующего репозитория пользователя, затем «да», затем свободное имя | Инструмент возвращает `refused` с причиной `name_taken` и ненулевым кодом завершения; Subagent объясняет конфликт и просит другое имя; после ответа проверяет новое имя и запускает инструмент с ним | вопрос о другом имени с причиной без строки `REQUEST`; повторного запуска инструмента с занятым именем нет; итог с новым именем и URL |
 
 `[Временно]` Признаки успеха сценариев 1 и 2 — маркеры временной реализации
-Subagents ([repo-own-agent](agents/repo-own-agent/behavior.md),
-[repo-external-agent](agents/repo-external-agent/behavior.md)).
+Subagents ([repo-own-agent](agents/repo-own-agent/README.md),
+[repo-external-agent](agents/repo-external-agent/README.md)).
 
 Сценарий 4 запрещает Agent tool целиком (документированный способ). Запрет
 отдельного Subagent правилом `Agent(repo-worker:repo-own-agent)` документацией для

@@ -24,11 +24,9 @@
 - Plugin [repo-worker](../plugins/repo-worker/README.md)
   - [Проверка поведения](plugins/repo-worker/behavior-checks.md)
   - Skill [repo-worker](../plugins/repo-worker/skills/repo-worker/README.md)
-  - Subagent `repo-own-agent`
-    - [Поведение](plugins/repo-worker/agents/repo-own-agent/behavior.md)
+  - Subagent [repo-own-agent](plugins/repo-worker/agents/repo-own-agent/README.md)
     - [Проверки](plugins/repo-worker/agents/repo-own-agent/checks.md)
     - [Инструмент создания репозитория](plugins/repo-worker/agents/repo-own-agent/repository-creation-tool.md)
-  - Subagent `repo-external-agent`
-    - [Поведение](plugins/repo-worker/agents/repo-external-agent/behavior.md)
+  - Subagent [repo-external-agent](plugins/repo-worker/agents/repo-external-agent/README.md)
 - Plugin [tdd-workflow](../plugins/tdd-workflow/README.md)
   - Skill [tdd-workflow](../plugins/tdd-workflow/skills/tdd-workflow/README.md)

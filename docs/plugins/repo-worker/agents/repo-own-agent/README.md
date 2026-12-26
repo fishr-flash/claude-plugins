@@ -1,4 +1,6 @@
-# Subagent repo-own-agent: поведение
+# Subagent repo-own-agent
+
+## Назначение
 
 Subagent маршрута создания нового собственного репозитория пользователя.
 Предусмотренный маршрут вызова — Skill [`repo-worker`](../../../../../plugins/repo-worker/skills/repo-worker/README.md).

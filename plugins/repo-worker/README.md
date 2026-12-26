@@ -9,8 +9,8 @@
 ## Принцип решения
 
 Skill [`repo-worker`](skills/repo-worker/README.md) по существу задачи выбирает
-между Subagents [`repo-own-agent`](../../docs/plugins/repo-worker/agents/repo-own-agent/behavior.md)
-и [`repo-external-agent`](../../docs/plugins/repo-worker/agents/repo-external-agent/behavior.md),
+между Subagents [`repo-own-agent`](../../docs/plugins/repo-worker/agents/repo-own-agent/README.md)
+и [`repo-external-agent`](../../docs/plugins/repo-worker/agents/repo-external-agent/README.md),
 передаёт выбранному запрос и возвращает пользователю результат.
 
 ## Использование
