@@ -418,10 +418,14 @@ class Checker:
 
     # ------------------------------------------------------------------ документация
     def check_docs(self):
-        """README Plugins и Skills."""
+        """README Plugins, Skills и Subagents."""
         for c in self.components():
             if c.kind == "skill" and not (c.path.parent / "README.md").is_file():
                 self.add(ERROR, "readme.missing", c.path.parent, "нет README.md Skill")
+            if c.kind == "agent":
+                readme = self.root / "docs/plugins" / c.plugin.name / "agents" / c.name / "README.md"
+                if not readme.is_file():
+                    self.add(ERROR, "readme.missing", c.path, f"нет README.md Subagent: {self.rel(readme)}")
         for p in self.plugins.values():
             if p.readme is None:
                 self.add(ERROR, "readme.missing", p.path, "нет README.md Plugin")
