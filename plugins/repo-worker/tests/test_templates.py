@@ -45,6 +45,9 @@ class TemplatesTest(unittest.TestCase):
     def test_text_files_use_lf(self):
         self.assertEqual(self.files[".gitattributes.template"], "* text=auto eol=lf\n")
 
+    def test_agents_set_the_project_for_new_issues(self):
+        self.assertIn("gh issue create --project", self.files["AGENTS.md.template"])
+
     def test_commit_example_is_conventional(self):
         text = self.files["CONTRIBUTING.md.template"]
         example = re.search(r"```text\n(.+?)\n\nRefs: #\d+\n```", text)

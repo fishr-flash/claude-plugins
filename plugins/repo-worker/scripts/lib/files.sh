@@ -47,26 +47,6 @@ check_templates() {
   return 0
 }
 
-# files_request <шаблон ответа> <аргументы gh api>: 0 — ответ получен, его части
-# в BASH_REMATCH; 1 — GitHub отклонил запрос; 2 — определённого ответа нет.
-files_request() {
-  local pattern=$1 output code
-  shift
-  output=$(gh api --hostname github.com "$@" 2>&1 </dev/null)
-  code=$?
-  if [ "$code" -eq 0 ]; then
-    [[ $output =~ $pattern ]] && return 0
-    return 2
-  fi
-  [ "$code" -ne 4 ] || return 1
-  http_status "$output"
-  case "$HTTP_STATUS" in
-    408) return 2 ;;
-    4[0-9][0-9]) return 1 ;;
-  esac
-  return 2
-}
-
 files_not_written() {
   STEP_REASON="files_not_written"
   STEP_MESSAGE=$1
@@ -91,20 +71,20 @@ write_files() {
     return 1
   fi
 
-  files_request "${start}head_sha=$sha tree_sha=$sha$end" \
+  github_request "${start}head_sha=$sha tree_sha=$sha$end" \
     "$repo/branches/$REPO_BRANCH" \
     --jq '"head_sha=\(.commit.sha) tree_sha=\(.commit.commit.tree.sha)"' \
     || { files_not_written "Could not read the initial commit"; return 1; }
   head=${BASH_REMATCH[2]}
   tree=${BASH_REMATCH[3]}
 
-  files_request "${start}new_tree=$sha$end" \
+  github_request "${start}new_tree=$sha$end" \
     --method POST "$repo/git/trees" -f base_tree="$tree" "${TREE_FIELDS[@]}" \
     --jq '"new_tree=\(.sha)"' \
     || { files_not_written "Could not upload the project files"; return 1; }
   tree=${BASH_REMATCH[2]}
 
-  files_request "${start}new_commit=$sha$end" \
+  github_request "${start}new_commit=$sha$end" \
     --method POST "$repo/git/commits" \
     -f message="chore(repo): add predefined project files" \
     -f tree="$tree" -f "parents[]=$head" \
@@ -112,7 +92,7 @@ write_files() {
     || { files_not_written "Could not create the commit with the project files"; return 1; }
   commit=${BASH_REMATCH[2]}
 
-  files_request "${start}ref_sha=$commit$end" \
+  github_request "${start}ref_sha=$commit$end" \
     --method PATCH "$repo/git/refs/heads/$REPO_BRANCH" \
     -f sha="$commit" -F force=false \
     --jq '"ref_sha=\(.object.sha)"'

@@ -13,7 +13,7 @@ add_steps() {
 }
 
 # finish <код> <статус>: выводит XML и завершает инструмент.
-# Данные берёт из REPO_NAME, REPO_URL, FAILED_STEP, STEP_REASON, STEP_MESSAGE, DONE,
+# Данные берёт из REPO_NAME, REPO_URL, PROJECT_URL, FAILED_STEP, STEP_REASON, STEP_MESSAGE, DONE,
 # UNCONFIRMED и NOT_DONE. Значения не экранируются: сообщения заданы в инструменте,
 # а имя и URL к этому моменту проверены по составу символов.
 finish() {
@@ -25,6 +25,11 @@ finish() {
       RESULT_XML="$RESULT_XML  </repository>"$'\n'
       ;;
   esac
+  if [ -n "$PROJECT_URL" ]; then
+    RESULT_XML="$RESULT_XML  <project>"$'\n'"    <url>$PROJECT_URL</url>"$'\n'
+    RESULT_XML="$RESULT_XML    <workflows_url>$PROJECT_URL/workflows</workflows_url>"$'\n'
+    RESULT_XML="$RESULT_XML  </project>"$'\n'
+  fi
   [ -z "$FAILED_STEP" ] || RESULT_XML="$RESULT_XML  <failed_step>$FAILED_STEP</failed_step>"$'\n'
   if [ -n "$STEP_REASON" ]; then
     RESULT_XML="$RESULT_XML  <reason>$STEP_REASON</reason>"$'\n'

@@ -12,6 +12,8 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parent.parent
 SCRIPT = PLUGIN / "scripts" / "create_repository.sh"
 TEMPLATES = PLUGIN / "templates" / "repository"
+PROJECT_DOC = (PLUGIN.parents[1] / "docs/plugins/repo-worker/agents/repo-own-agent"
+               / "repository-project.md")
 BASH = shutil.which("bash")
 
 # Записывает аргументы вызова одной строкой (перевод строки — как \n) и отвечает по переменным FAKE_*.
@@ -19,6 +21,12 @@ FAKE_GH = f"""#!{BASH}
 args="$*"
 printf '%s\\n' "${{args//$'\\n'/\\\\n}}" >> "$FAKE_LOG"
 case "$*" in
+  *"createProjectV2("*) step=PROJECT ;;
+  *"updateProjectV2Field("*) step=BOARD ;;
+  *" graphql "*) step=FIELDS ;;
+  *"--method DELETE "*"/labels/"*) step=UNLABEL ;;
+  *"--method POST "*"/labels "*) step=LABEL ;;
+  *"/labels?"*) step=LABELS ;;
   *" user/repos "*) step=CREATE ;;
   *"/branches/"*) step=BRANCH ;;
   *"/git/trees "*) step=TREE ;;
@@ -34,18 +42,29 @@ exit "${{!rc}}"
 
 URL = "https://github.com/owner/notes-app"
 USER_OK = ("HTTP/2.0 200 OK\r\nX-Accepted-Oauth-Scopes: \r\n"
-           "X-Oauth-Scopes: gist, read:org, repo\r\n\r\nowner\n")
+           "X-Oauth-Scopes: gist, project, read:org, repo\r\n\r\nowner\n")
 TAKEN = ('{"message":"Repository creation failed.","errors":[{"field":"name",'
          '"message":"name already exists on this account"}],"status":"422"}')
 
 
 HEAD, TREE, NEW_TREE, COMMIT = (char * 40 for char in "abcd")
-STEPS = ["create_repository", "verify_repository", "write_files"]
+STEPS = ["create_repository", "verify_repository", "write_files",
+         "configure_labels", "create_project", "configure_project"]
+PROJECT_URL = "https://github.com/users/owner/projects/7"
+LABELS = ["feature", "bug", "docs", "maintenance", "research", "priority: high",
+          "blocked"]
+# Ответ GraphQL об отказе: HTTP 200, gh завершается с кодом 1 без «(HTTP …)».
+GRAPHQL_REFUSAL = {"out": '{"data":null,"errors":[{"type":"FORBIDDEN","message":"x"}]}',
+                   "err": "gh: x", "rc": 1}
 
 
 def created(name="notes-app", private="true", url=URL, branch="main"):
     return (f"repo_name={name} repo_private={private} repo_url={url} "
-            f"repo_branch={branch}\n")
+            f"repo_branch={branch} repo_id=R_1 owner_id=U_1=\n")
+
+
+def project(url=PROJECT_URL, public="false"):
+    return f"project_id=PVT_1 project_url={url} project_public={public}\n"
 
 
 def fake_env(**fake):
@@ -56,8 +75,15 @@ def fake_env(**fake):
         "TREE_OUT": f"new_tree={NEW_TREE}\n",
         "COMMIT_OUT": f"new_commit={COMMIT}\n",
         "REF_OUT": f"ref_sha={COMMIT}\n",
+        "LABELS_OUT": "labels_count=2\nlabel=bug\nlabel=good%20first%20issue\n",
+        "UNLABEL_OUT": "", "LABEL_OUT": "label_created=x\n",
+        "PROJECT_OUT": project(),
+        "FIELDS_OUT": ("status_id=F_1 todo_id=o1 progress_id=o2 done_id=o3 "
+                       "view_id=V_1\n"),
+        "BOARD_OUT": "statuses=Backlog|Ready|In progress|Done view=BOARD_LAYOUT\n",
     }
-    for step in ("USER", "CREATE", "BRANCH", "TREE", "COMMIT", "REF"):
+    for step in ("USER", "CREATE", "BRANCH", "TREE", "COMMIT", "REF", "LABELS",
+                 "UNLABEL", "LABEL", "PROJECT", "FIELDS", "BOARD"):
         env[f"{step}_ERR"] = ""
         env[f"{step}_RC"] = "0"
     env.update({key.upper(): str(value) for key, value in fake.items()})
@@ -125,10 +151,13 @@ class CreateRepositoryTest(unittest.TestCase):
         self.assertEqual(root.findtext("repository/url"), URL)
         self.assertEqual(self.steps(root, "done"), STEPS)
         self.assertEqual(
-            [child.tag for child in root], ["status", "repository", "done"])
-        self.assertEqual(len(self.calls()), 6)
+            [child.tag for child in root],
+            ["status", "repository", "project", "done"])
+        self.assertEqual(len(self.calls()), 19)
         self.assertNotIn("--method", self.calls()[0])
-        for part in ("--hostname github.com", " user/repos ", "-f name=notes-app ",
+        for call in self.calls():
+            self.assertIn("--hostname github.com ", call)
+        for part in (" user/repos ", "-f name=notes-app ",
                      "-F private=true", "-F auto_init=true"):
             self.assertIn(part, self.calls()[1])
 
@@ -198,6 +227,29 @@ class CreateRepositoryTest(unittest.TestCase):
                 proc = self.run_tool("--name", "notes-app", **{"user_out": "", **fake})
                 self.check(proc, 10, "refused", reason)
                 self.assertEqual(self.creations(), [])
+
+    def test_missing_scopes_are_refused_with_a_command(self):
+        for scopes, missing in (("gist, repo", "project"),
+                                ("gist, read:project, repo", "project"),
+                                ("gist, project", "repo"),
+                                ("gist, public_repo", "repo,project")):
+            with self.subTest(scopes=scopes):
+                proc = self.run_tool(
+                    "--name", "notes-app",
+                    user_out=f"HTTP/2.0 200 OK\r\nX-Oauth-Scopes: {scopes}\r\n\r\n")
+                root = self.check(proc, 10, "refused", "insufficient_permissions")
+                self.assertTrue(root.findtext("message").endswith(
+                    f"run: gh auth refresh -s {missing}"))
+                self.assertEqual(len(self.calls()), 1)
+
+    def test_missing_login_is_refused_with_a_command(self):
+        for step in ("user", "create"):
+            with self.subTest(step=step):
+                proc = self.run_tool(
+                    "--name", "notes-app", **{f"{step}_rc": 4, f"{step}_out": ""})
+                root = self.check(proc, 10, "refused", "not_authenticated")
+                self.assertTrue(root.findtext("message").endswith(
+                    "run: gh auth login -s project"))
 
     # Исходы создания
 
@@ -270,7 +322,7 @@ class CreateRepositoryTest(unittest.TestCase):
 
     def test_writes_all_templates_in_one_commit(self):
         self.check(self.run_tool("--name", "notes-app"), 0, "created")
-        branch, tree, commit, ref = self.calls()[2:]
+        branch, tree, commit, ref = self.calls()[2:6]
         self.assertIn(" repos/owner/notes-app/branches/main ", branch)
         self.assertNotIn("--method", branch)
 
@@ -323,7 +375,8 @@ class CreateRepositoryTest(unittest.TestCase):
                 self.assertEqual(root.findtext("repository/url"), URL)
                 self.assertEqual(root.findtext("failed_step"), "write_files")
                 self.assertEqual(self.steps(root, "done"), STEPS[:2])
-                self.assertEqual(self.steps(root, "not_done"), ["write_files"])
+                self.assertEqual(self.steps(root, "not_done"), STEPS[2:])
+                self.assertIsNone(root.find("project"))
                 self.assertIsNone(root.find("unconfirmed"))
                 self.assertEqual(len(self.calls()), calls)
 
@@ -341,7 +394,7 @@ class CreateRepositoryTest(unittest.TestCase):
                 self.assertEqual(root.findtext("failed_step"), "write_files")
                 self.assertEqual(self.steps(root, "done"), STEPS[:2])
                 self.assertEqual(self.steps(root, "unconfirmed"), ["write_files"])
-                self.assertIsNone(root.find("not_done"))
+                self.assertEqual(self.steps(root, "not_done"), STEPS[3:])
                 self.assertEqual(len(self.calls()), 6)
 
     def test_missing_template_is_refused_without_calling_gh(self):
@@ -356,6 +409,109 @@ class CreateRepositoryTest(unittest.TestCase):
                     self.check(proc, 10, "refused", "templates_unavailable")
                     self.assertEqual(self.calls(), [])
 
+    # Лейблы и проект
+
+    def check_stopped(self, step, bucket, reason, **fake):
+        """Сбой на шаге step; шаг попадает в bucket, следующие — в not_done."""
+        root = self.check(
+            self.run_tool("--name", "notes-app", **fake), 12, "partial", reason)
+        number = STEPS.index(step)
+        self.assertEqual(root.findtext("repository/url"), URL)
+        self.assertEqual(root.findtext("failed_step"), step)
+        self.assertEqual(self.steps(root, "done"), STEPS[:number])
+        rest = {"unconfirmed": [], "not_done": STEPS[number + 1:]}
+        rest[bucket] = [step] + rest[bucket]
+        for element, steps in rest.items():
+            self.assertEqual(self.steps(root, element), steps)
+        return root
+
+    def test_replaces_labels(self):
+        self.check(self.run_tool("--name", "notes-app"), 0, "created")
+        calls = [call for call in self.calls() if "/labels" in call]
+        self.assertIn(" repos/owner/notes-app/labels?per_page=100 ", calls[0])
+        self.assertEqual(
+            [call.split("/labels/")[1].split()[0] for call in calls[1:3]],
+            ["bug", "good%20first%20issue"])
+        created_labels = [re.search(r"-f name=(.+?) -f color=[0-9A-F]{6} "
+                                    r"-f description=(.+?) --jq ", call).groups()
+                          for call in calls[3:]]
+        self.assertEqual([name for name, _ in created_labels], LABELS)
+        doc = PROJECT_DOC.read_text(encoding="utf-8")
+        for name, description in created_labels:
+            self.assertIn(f"| `{name}` | {description} |", doc)
+
+    def test_label_failure_is_partial(self):
+        for step in ("labels", "unlabel", "label"):
+            for fake in ({"rc": 1, "err": "timeout", "out": ""},
+                         {"rc": 1, "err": "gh: Forbidden (HTTP 403)", "out": ""}):
+                with self.subTest(step=step, fake=fake):
+                    root = self.check_stopped(
+                        "configure_labels", "unconfirmed", "labels_incomplete",
+                        **{f"{step}_{key}": value for key, value in fake.items()})
+                    self.assertIsNone(root.find("project"))
+
+    def test_creates_linked_project_with_board(self):
+        root = self.check(self.run_tool("--name", "notes-app"), 0, "created")
+        self.assertEqual(root.findtext("project/url"), PROJECT_URL)
+        self.assertEqual(
+            root.findtext("project/workflows_url"), f"{PROJECT_URL}/workflows")
+        create, fields, board = self.calls()[-3:]
+        for part in ("ownerId:$owner", "repositoryId:$repository", "title:$title",
+                     "-f owner=U_1= ", "-f repository=R_1 ", "-f title=notes-app "):
+            self.assertIn(part, create)
+        self.assertIn("-f project=PVT_1 ", fields)
+        self.assertNotIn("mutation", fields)
+        self.assertRegex(
+            board, r'\{id:\$todo,name:"Backlog".+\{name:"Ready".+'
+                   r'\{id:\$progress,name:"In progress".+\{id:\$done,name:"Done"')
+        for part in ('name:"Board",layout:BOARD_LAYOUT', "-f field=F_1 ", "-f todo=o1 ",
+                     "-f progress=o2 ", "-f done=o3 ", "-f view=V_1 "):
+            self.assertIn(part, board)
+
+    def test_refused_project_is_partial(self):
+        for fake in (GRAPHQL_REFUSAL,
+                     {"out": "", "err": "gh: Forbidden (HTTP 403)", "rc": 1}):
+            with self.subTest(fake=fake):
+                root = self.check_stopped(
+                    "create_project", "not_done", "project_not_created",
+                    **{f"project_{key}": value for key, value in fake.items()})
+                self.assertIsNone(root.find("project"))
+
+    def test_unconfirmed_project_is_partial(self):
+        timeout = '{"errors":[{"message":"Something went wrong, may be a timeout"}]}'
+        for fake in ({"out": "", "err": "timeout", "rc": 1},
+                     {"out": timeout, "err": "gh: x", "rc": 1},
+                     {"out": ""},
+                     {"out": project(url="https://example.com/projects/7")}):
+            with self.subTest(fake=fake):
+                root = self.check_stopped(
+                    "create_project", "unconfirmed", "project_unconfirmed",
+                    **{f"project_{key}": value for key, value in fake.items()})
+                self.assertIsNone(root.find("project"))
+
+    def test_public_project_is_partial(self):
+        root = self.check_stopped(
+            "create_project", "unconfirmed", "project_unconfirmed",
+            project_out=project(public="true"))
+        self.assertEqual(root.findtext("project/url"), PROJECT_URL)
+
+    def test_incomplete_project_is_partial(self):
+        cases = [(step, fake) for step in ("fields", "board")
+                 for fake in (GRAPHQL_REFUSAL, {"out": "", "err": "timeout", "rc": 1})]
+        cases += [
+            ("fields", {"out": "status_id=F_1 todo_id= progress_id=o2 done_id=o3 "
+                               "view_id=V_1\n"}),
+            ("board", {"out": "statuses=Todo|Done view=BOARD_LAYOUT\n"}),
+            ("board", {"out": "statuses=Backlog|Ready|In progress|Done "
+                              "view=TABLE_LAYOUT\n"}),
+        ]
+        for step, fake in cases:
+            with self.subTest(step=step, fake=fake):
+                root = self.check_stopped(
+                    "configure_project", "unconfirmed", "project_incomplete",
+                    **{f"{step}_{key}": value for key, value in fake.items()})
+                self.assertEqual(root.findtext("project/url"), PROJECT_URL)
+
     def test_gh_output_is_not_disclosed(self):
         proc = self.run_tool(
             "--name", "notes-app", create_rc=1, create_out="SECRET", create_err="SECRET")
@@ -365,7 +521,7 @@ class CreateRepositoryTest(unittest.TestCase):
 
     def test_missing_module_is_not_success(self):
         for module in ("is_valid_name.sh", "lib/result.sh", "lib/preflight.sh",
-                       "lib/repository.sh", "lib/files.sh"):
+                       "lib/repository.sh", "lib/files.sh", "lib/project.sh"):
             with self.subTest(module=module):
                 scripts = self.copy_plugin() / "scripts"
                 (scripts / module).unlink()
