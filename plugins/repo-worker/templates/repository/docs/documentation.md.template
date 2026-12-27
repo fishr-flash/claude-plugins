@@ -19,6 +19,7 @@
 | [README.md](../README.md) | Назначение проекта и работа с ним |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Правила разработки |
 | [AGENTS.md](../AGENTS.md) | Правила работы агентов |
+| [CLAUDE.md](../CLAUDE.md) | Подключает `AGENTS.md` для Claude Code |
 | [context.md](context.md) | Индекс: только ссылки, без пересказа |
 | [architecture.md](architecture.md) | Части проекта, их расположение и роль |
 | [glossary.md](glossary.md) | Термины проекта и их определения |
