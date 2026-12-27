@@ -114,7 +114,7 @@ REPO_NAME_EOF
 | Код | `<status>` | Значение | `<reason>` |
 |---:|---|---|---|
 | 0 | `valid` | Имя допустимо | Отсутствует |
-| 10 | `invalid` | Имя нарушает [правила допустимости](#61-проверка-имени-репозитория) | `invalid_characters`, `too_long` или `reserved_name` |
+| 10 | `invalid` | Имя нарушает [правила допустимости](#61-проверка-имени-репозитория) | `invalid_characters`, `too_long`, `reserved_name` или `reserved_suffix` |
 | 11 | `invalid_arguments` | Ошибка вызова | `empty_name` — имя пустое; `unexpected_argument` — переданы параметры |
 
 При `invalid` и `invalid_arguments` результат содержит также `<message>` —
@@ -198,8 +198,10 @@ GitHub может нормализовать недопустимое имя и 
 | Правило | Основание |
 |---|---|
 | Допустимые символы: `A-Za-z0-9`, `.`, `_`, `-` | Подтверждено практически: `norm check@2026!` → `norm-check-2026-`, `тест_#repo~1` → `-_-repo-1` |
-| Длина — не более 100 символов | Требует практической проверки |
-| Имена `.` и `..` недопустимы | Требует практической проверки |
+| Длина — не более 100 символов | Подтверждено практически: имя из 100 символов создано, из 101 — отклонено |
+| Окончание `.git` в любом регистре недопустимо | Подтверждено практически: GitHub молча отрезает его, `rw-name-test2.GIT` → `rw-name-test2` |
+| Окончание `.wiki` строчными буквами недопустимо | Подтверждено практически: GitHub отклоняет `.wiki`, но принимает `.WIKI` |
+| Имена `.` и `..` недопустимы | Подтверждено практически: GitHub отклоняет их как зарезервированные |
 
 Источник: [официальная документация GitHub — Creating a new repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-new-repository)
 и практическая проверка поведения GitHub.
@@ -288,7 +290,7 @@ GitHub может нормализовать недопустимое имя и 
 | `refused` | `creation_rejected` | GitHub отклонил создание другим кодом HTTP 4xx |
 | `partial` | `unexpected_name`, `unexpected_visibility` | Репозиторий создан под другим именем; создан не приватным |
 | `unknown` | `no_confirmation` | Запрос создания завершился без определённого ответа GitHub |
-| `unknown` | `unexpected_response` | Ответ GitHub об успехе не удалось разобрать |
+| `unknown` | `unexpected_response` | Ответ GitHub об успехе не удалось разобрать, или URL в нём не соответствует имени репозитория |
 
 При `refused` и `invalid_arguments` результат содержит `<status>`, `<reason>`
 и `<message>`. При `partial` в `<repository>` указывается фактическое имя.

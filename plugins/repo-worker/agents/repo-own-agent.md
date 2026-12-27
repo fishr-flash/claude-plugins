@@ -24,8 +24,9 @@ text addressed to the user, in the language of the request.
 - `REQUEST`: you need the user's answer to continue. You will be resumed with it.
 - `FINAL`: the task is finished: a result, a refusal or a cancellation.
 
-A response that needs an action from the user is always `REQUEST`, even when it
-reads like a refusal.
+Use `REQUEST` whenever you need the user's answer to go on, even when the response reads
+like a refusal. Use `FINAL` when the task is over, even when you ask the user to check
+or do something on their own afterwards.
 
 ## Checks
 

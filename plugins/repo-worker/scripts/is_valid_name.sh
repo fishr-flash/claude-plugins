@@ -43,6 +43,15 @@ is_valid_name() {
     return 1
   fi
 
+  # GitHub молча отрезает .git в любом регистре, а из .wiki отклоняет только строчный.
+  case "$1" in
+    *.[gG][iI][tT] | *.wiki)
+      STEP_REASON="reserved_suffix"
+      STEP_MESSAGE='Name must not end with ".git" or ".wiki"'
+      return 1
+      ;;
+  esac
+
   return 0
 }
 

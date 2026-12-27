@@ -27,6 +27,7 @@
   - Subagent [repo-own-agent](plugins/repo-worker/agents/repo-own-agent/README.md)
     - [Проверки](plugins/repo-worker/agents/repo-own-agent/checks.md)
     - [Инструмент создания репозитория](plugins/repo-worker/agents/repo-own-agent/repository-creation-tool.md)
+      - [Скрипт проверки имени](plugins/repo-worker/agents/repo-own-agent/repository-creation-tool.md#41-скрипт-проверки-имени)
   - Subagent [repo-external-agent](plugins/repo-worker/agents/repo-external-agent/README.md)
 - Plugin [tdd-workflow](../plugins/tdd-workflow/README.md)
   - Skill [tdd-workflow](../plugins/tdd-workflow/skills/tdd-workflow/README.md)

@@ -194,6 +194,12 @@ class CreateRepositoryTest(unittest.TestCase):
             (0, created(url="https://example.com/owner/notes-app"), "",
              "unexpected_response"),
             (0, created(name="<b>"), "", "unexpected_response"),
+            (0, created(url="https://github.com/owner/other-repo"), "",
+             "unexpected_response"),
+            (0, created(url="https://github.com/owner/my-notes-app"), "",
+             "unexpected_response"),
+            (0, created(url=URL + "/extra?x=1"), "", "unexpected_response"),
+            (0, "x" + created(), "", "unexpected_response"),
         )
         for code, out, err, reason in cases:
             with self.subTest(out=out, err=err):
@@ -211,15 +217,16 @@ class CreateRepositoryTest(unittest.TestCase):
                 self.assertEqual(len(self.creations()), 1)
 
     def test_mismatched_repository_is_partial(self):
-        for out, name, reason in (
-                (created(name="other"), "other", "unexpected_name"),
-                (created(private="false"), "notes-app", "unexpected_visibility")):
+        other = "https://github.com/owner/other"
+        for out, name, url, reason in (
+                (created(name="other", url=other), "other", other, "unexpected_name"),
+                (created(private="false"), "notes-app", URL, "unexpected_visibility")):
             with self.subTest(out=out):
                 root = self.check(
                     self.run_tool("--name", "notes-app", create_out=out),
                     12, "partial", reason)
                 self.assertEqual(root.findtext("repository/name"), name)
-                self.assertEqual(root.findtext("repository/url"), URL)
+                self.assertEqual(root.findtext("repository/url"), url)
                 self.assertEqual(root.findtext("failed_step"), "verify_repository")
                 self.assertEqual(self.steps(root, "done"), ["create_repository"])
                 self.assertEqual(self.steps(root, "not_done"), ["verify_repository"])

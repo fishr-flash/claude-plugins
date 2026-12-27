@@ -5,7 +5,9 @@
 # При успехе заполняет REPO_NAME, REPO_URL и REPO_PRIVATE данными из ответа GitHub.
 create_repository() {
   local output code
-  local pattern='repo_name=([A-Za-z0-9._-]+) repo_private=(true|false) repo_url=(https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)'
+  local line_break=$'\n'
+  # Ответ занимает строку целиком: рядом с ним могут быть предупреждения gh.
+  local pattern="(^|$line_break)repo_name=([A-Za-z0-9._-]+) repo_private=(true|false) repo_url=(https://github[.]com/[A-Za-z0-9._-]+/([A-Za-z0-9._-]+))($line_break|\$)"
   STEP_REASON=""
   STEP_MESSAGE=""
 
@@ -16,14 +18,14 @@ create_repository() {
   code=$?
 
   if [ "$code" -eq 0 ]; then
-    if [[ $output =~ $pattern ]]; then
-      REPO_NAME=${BASH_REMATCH[1]}
-      REPO_PRIVATE=${BASH_REMATCH[2]}
-      REPO_URL=${BASH_REMATCH[3]}
+    if [[ $output =~ $pattern ]] && [ "${BASH_REMATCH[2]}" = "${BASH_REMATCH[5]}" ]; then
+      REPO_NAME=${BASH_REMATCH[2]}
+      REPO_PRIVATE=${BASH_REMATCH[3]}
+      REPO_URL=${BASH_REMATCH[4]}
       return 0
     fi
     STEP_REASON="unexpected_response"
-    STEP_MESSAGE="GitHub reported success, but its response could not be read"
+    STEP_MESSAGE="GitHub reported success, but its response is not usable"
     return 2
   fi
 

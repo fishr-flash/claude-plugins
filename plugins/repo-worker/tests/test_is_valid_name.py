@@ -92,6 +92,17 @@ class NameRulesTest(ContractCase):
         self.check_invalid(".", "reserved_name")
         self.check_invalid("..", "reserved_name")
 
+    def test_reserved_suffixes(self):
+        for name in ("notes.git", "notes.GIT", "notes.Git", ".git", "notes.wiki"):
+            with self.subTest(name=name):
+                self.check_invalid(name, "reserved_suffix")
+
+    def test_names_similar_to_reserved_suffixes_are_valid(self):
+        for name in ("git", "notes-git", "notes.git.x", ".github", "notes.WIKI",
+                     "wiki", "notes.git-"):
+            with self.subTest(name=name):
+                self.check_valid(name)
+
     def test_invalid_characters_take_precedence_over_length(self):
         self.check_invalid("a" * 101 + "!", "invalid_characters")
 
