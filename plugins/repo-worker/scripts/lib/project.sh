@@ -9,7 +9,6 @@ REPOSITORY_LABELS=(
   "docs|0075CA|Документация"
   "maintenance|BFD4F2|Рефакторинг, зависимости, настройка, CI"
   "research|D4C5F9|Исследование без обязательного результата в коде"
-  "priority: high|B60205|Взять раньше остальных"
   "blocked|E4E669|Нельзя продолжать, причина указана в задаче"
 )
 
@@ -95,7 +94,7 @@ create_project() {
   return 0
 }
 
-# configure_project: статусы и доска. 0 — успех, 1 — сбой, при котором часть изменений
+# configure_project: статусы, доска и поля. 0 — успех, 1 — сбой, при котором часть изменений
 # могла примениться.
 configure_project() {
   local line_break=$'\n'
@@ -122,6 +121,15 @@ configure_project() {
     -f progress="${BASH_REMATCH[4]}" -f done="${BASH_REMATCH[5]}" \
     -f view="${BASH_REMATCH[6]}" \
     --jq '.data | "statuses=\([.status.projectV2Field.options[].name] | join("|")) view=\(.board.projectV2View.layout)"' \
+    || return 1
+
+  STEP_MESSAGE="Could not create the Priority and Size fields of the project"
+  # shellcheck disable=SC2016
+  github_request "${start}Priority=P0[|]P1[|]P2 Size=XS[|]S[|]M[|]L[|]XL$end" \
+    graphql \
+    -f query='mutation($project:ID!){priority:createProjectV2Field(input:{projectId:$project,dataType:SINGLE_SELECT,name:"Priority",singleSelectOptions:[{name:"P0",color:RED,description:""},{name:"P1",color:ORANGE,description:""},{name:"P2",color:YELLOW,description:""}]}){projectV2Field{... on ProjectV2SingleSelectField{options{name}}}} size:createProjectV2Field(input:{projectId:$project,dataType:SINGLE_SELECT,name:"Size",singleSelectOptions:[{name:"XS",color:GREEN,description:""},{name:"S",color:PURPLE,description:""},{name:"M",color:RED,description:""},{name:"L",color:YELLOW,description:""},{name:"XL",color:PINK,description:""}]}){projectV2Field{... on ProjectV2SingleSelectField{options{name}}}}}' \
+    -f project="$PROJECT_ID" \
+    --jq 'def names: [.projectV2Field.options[].name] | join("|"); .data | "Priority=\(.priority | names) Size=\(.size | names)"' \
     || return 1
 
   STEP_REASON=""

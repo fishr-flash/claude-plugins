@@ -23,6 +23,7 @@ printf '%s\\n' "${{args//$'\\n'/\\\\n}}" >> "$FAKE_LOG"
 case "$*" in
   *"createProjectV2("*) step=PROJECT ;;
   *"updateProjectV2Field("*) step=BOARD ;;
+  *"createProjectV2Field("*) step=CUSTOM ;;
   *" graphql "*) step=FIELDS ;;
   *"--method DELETE "*"/labels/"*) step=UNLABEL ;;
   *"--method POST "*"/labels "*) step=LABEL ;;
@@ -51,8 +52,7 @@ HEAD, TREE, NEW_TREE, COMMIT = (char * 40 for char in "abcd")
 STEPS = ["create_repository", "verify_repository", "write_files",
          "configure_labels", "create_project", "configure_project"]
 PROJECT_URL = "https://github.com/users/owner/projects/7"
-LABELS = ["feature", "bug", "docs", "maintenance", "research", "priority: high",
-          "blocked"]
+LABELS = ["feature", "bug", "docs", "maintenance", "research", "blocked"]
 # Ответ GraphQL об отказе: HTTP 200, gh завершается с кодом 1 без «(HTTP …)».
 GRAPHQL_REFUSAL = {"out": '{"data":null,"errors":[{"type":"FORBIDDEN","message":"x"}]}',
                    "err": "gh: x", "rc": 1}
@@ -81,9 +81,11 @@ def fake_env(**fake):
         "FIELDS_OUT": ("status_id=F_1 todo_id=o1 progress_id=o2 done_id=o3 "
                        "view_id=V_1\n"),
         "BOARD_OUT": "statuses=Backlog|Ready|In progress|Done view=BOARD_LAYOUT\n",
+        "CUSTOM_OUT": "Priority=P0|P1|P2 Size=XS|S|M|L|XL\n",
     }
     for step in ("USER", "CREATE", "BRANCH", "TREE", "COMMIT", "REF", "LABELS",
-                 "UNLABEL", "LABEL", "PROJECT", "FIELDS", "BOARD"):
+                 "UNLABEL", "LABEL", "PROJECT", "FIELDS", "BOARD",
+                 "CUSTOM"):
         env[f"{step}_ERR"] = ""
         env[f"{step}_RC"] = "0"
     env.update({key.upper(): str(value) for key, value in fake.items()})
@@ -455,7 +457,7 @@ class CreateRepositoryTest(unittest.TestCase):
         self.assertEqual(root.findtext("project/url"), PROJECT_URL)
         self.assertEqual(
             root.findtext("project/workflows_url"), f"{PROJECT_URL}/workflows")
-        create, fields, board = self.calls()[-3:]
+        create, fields, board, custom = self.calls()[-4:]
         for part in ("ownerId:$owner", "repositoryId:$repository", "title:$title",
                      "-f owner=U_1= ", "-f repository=R_1 ", "-f title=notes-app "):
             self.assertIn(part, create)
@@ -467,6 +469,13 @@ class CreateRepositoryTest(unittest.TestCase):
         for part in ('name:"Board",layout:BOARD_LAYOUT', "-f field=F_1 ", "-f todo=o1 ",
                      "-f progress=o2 ", "-f done=o3 ", "-f view=V_1 "):
             self.assertIn(part, board)
+        self.assertIn("-f project=PVT_1 ", custom)
+        for name, options in (("Priority", ["P0", "P1", "P2"]),
+                              ("Size", ["XS", "S", "M", "L", "XL"])):
+            field = custom.split(f'name:"{name}",singleSelectOptions:[')[1].split("]")[0]
+            self.assertEqual(re.findall(r'name:"(\w+)"', field), options)
+            row = ", ".join(f"`{option}`" for option in options)
+            self.assertIn(f"| `{name}` | {row} |", PROJECT_DOC.read_text(encoding="utf-8"))
 
     def test_refused_project_is_partial(self):
         for fake in (GRAPHQL_REFUSAL,
@@ -496,7 +505,7 @@ class CreateRepositoryTest(unittest.TestCase):
         self.assertEqual(root.findtext("project/url"), PROJECT_URL)
 
     def test_incomplete_project_is_partial(self):
-        cases = [(step, fake) for step in ("fields", "board")
+        cases = [(step, fake) for step in ("fields", "board", "custom")
                  for fake in (GRAPHQL_REFUSAL, {"out": "", "err": "timeout", "rc": 1})]
         cases += [
             ("fields", {"out": "status_id=F_1 todo_id= progress_id=o2 done_id=o3 "
@@ -504,6 +513,7 @@ class CreateRepositoryTest(unittest.TestCase):
             ("board", {"out": "statuses=Todo|Done view=BOARD_LAYOUT\n"}),
             ("board", {"out": "statuses=Backlog|Ready|In progress|Done "
                               "view=TABLE_LAYOUT\n"}),
+            ("custom", {"out": "Priority=P0|P1|P2 Size=\n"}),
         ]
         for step, fake in cases:
             with self.subTest(step=step, fake=fake):
