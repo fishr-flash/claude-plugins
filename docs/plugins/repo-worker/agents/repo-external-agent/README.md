@@ -1,4 +1,6 @@
-# Subagent repo-external-agent: поведение
+# Subagent repo-external-agent
+
+## Назначение
 
 Subagent маршрута развёртывания стороннего репозитория в локальной изолированной среде.
 Предусмотренный маршрут вызова — Skill [`repo-worker`](../../../../../plugins/repo-worker/skills/repo-worker/README.md).

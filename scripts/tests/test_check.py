@@ -126,6 +126,7 @@ class RepoCase(unittest.TestCase):
 
             Write a greeting.
             """)
+        write(r / "docs/plugins/demo/agents/greeter/README.md", "# greeter\n\nПишет приветствие.\n")
         write(p / "hooks/hooks.json", json.dumps({"hooks": {"Stop": [{"hooks": [{
             "type": "command",
             "command": 'python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/hello.py"'}]}]}}, indent=2))
@@ -493,6 +494,12 @@ class DocsTest(RepoCase):
         paths = {f["path"] for f in hits}
         self.assertEqual(paths, {"plugins/demo/skills/greet"}, hits)
 
+    def test_agent_readme_missing(self):
+        (self.root / "docs/plugins/demo/agents/greeter/README.md").unlink()
+        hits = self.assertRule("readme.missing")
+        self.assertEqual({f["path"] for f in hits}, {"plugins/demo/agents/greeter.md"}, hits)
+        self.assertIn("docs/plugins/demo/agents/greeter/README.md", hits[0]["message"])
+
     def test_only_contributing_rules_are_checked(self):
         # check.py проверяет только требования разделов 1–3 CONTRIBUTING.md.
         self.manifest(version="1.0.0", description="Demo plugin.")
@@ -520,7 +527,8 @@ class DocsTest(RepoCase):
         write(self.plugin / "scripts/extra.sh", "echo hi\n")
         write(self.plugin / "tests/test_fail.py",
               "import unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.fail('boom')\n")
-        self.assertFalse((self.root / "docs").exists())
+        docs = [f.relative_to(self.root).as_posix() for f in (self.root / "docs").rglob("*") if f.is_file()]
+        self.assertEqual(docs, ["docs/plugins/demo/agents/greeter/README.md"])
         found = self.findings()
         self.assertEqual(found, [], json.dumps(found, ensure_ascii=False, indent=1))
 

@@ -126,7 +126,7 @@
 - Сторонние проекты развёртываются в отдельных изолированных окружениях. Контейнер
   разработки `claude-plugins` не используется для исполнения таких проектов;
   их развёртывание — задача Subagent
-  [repo-external-agent](plugins/repo-worker/agents/repo-external-agent/behavior.md).
+  [repo-external-agent](plugins/repo-worker/agents/repo-external-agent/README.md).
 
 ## Проверки
 
