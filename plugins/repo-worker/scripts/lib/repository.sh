@@ -2,18 +2,18 @@
 # Операции с репозиторием. Подключается через source после preflight.sh.
 
 # create_repository <имя>: 0 — создан, 1 — достоверно не создан, 2 — неизвестно.
-# При успехе заполняет REPO_NAME, REPO_URL и REPO_PRIVATE данными из ответа GitHub.
+# При успехе заполняет REPO_NAME, REPO_URL, REPO_PRIVATE и REPO_BRANCH данными из ответа GitHub.
 create_repository() {
   local output code
   local line_break=$'\n'
   # Ответ занимает строку целиком: рядом с ним могут быть предупреждения gh.
-  local pattern="(^|$line_break)repo_name=([A-Za-z0-9._-]+) repo_private=(true|false) repo_url=(https://github[.]com/[A-Za-z0-9._-]+/([A-Za-z0-9._-]+))($line_break|\$)"
+  local pattern="(^|$line_break)repo_name=([A-Za-z0-9._-]+) repo_private=(true|false) repo_url=(https://github[.]com/[A-Za-z0-9._-]+/([A-Za-z0-9._-]+)) repo_branch=([^[:space:]]*)($line_break|\$)"
   STEP_REASON=""
   STEP_MESSAGE=""
 
   output=$(gh api --hostname github.com --method POST user/repos \
     -f name="$1" -F private=true -F auto_init=true \
-    --jq '"repo_name=\(.name) repo_private=\(.private) repo_url=\(.html_url)"' \
+    --jq '"repo_name=\(.name) repo_private=\(.private) repo_url=\(.html_url) repo_branch=\(.default_branch)"' \
     2>&1 </dev/null)
   code=$?
 
@@ -22,6 +22,7 @@ create_repository() {
       REPO_NAME=${BASH_REMATCH[2]}
       REPO_PRIVATE=${BASH_REMATCH[3]}
       REPO_URL=${BASH_REMATCH[4]}
+      REPO_BRANCH=${BASH_REMATCH[6]}
       return 0
     fi
     STEP_REASON="unexpected_response"
