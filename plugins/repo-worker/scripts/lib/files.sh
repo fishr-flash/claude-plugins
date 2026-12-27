@@ -8,6 +8,7 @@ TEMPLATES_DIR="$PLUGIN_DIR/templates/repository"
 
 REPOSITORY_FILES=(
   .devcontainer/devcontainer.json
+  .gitattributes
   .gitignore
   AGENTS.md
   CLAUDE.md
@@ -105,7 +106,7 @@ write_files() {
 
   files_request "${start}new_commit=$sha$end" \
     --method POST "$repo/git/commits" \
-    -f message="chore (repo): Add predefined project files" \
+    -f message="chore(repo): add predefined project files" \
     -f tree="$tree" -f "parents[]=$head" \
     --jq '"new_commit=\(.sha)"' \
     || { files_not_written "Could not create the commit with the project files"; return 1; }

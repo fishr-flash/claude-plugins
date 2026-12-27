@@ -289,7 +289,7 @@ class CreateRepositoryTest(unittest.TestCase):
             for name, path in template_files().items()})
 
         self.assertIn("--method POST repos/owner/notes-app/git/commits ", commit)
-        for part in ("-f message=chore (repo): Add predefined project files ",
+        for part in ("-f message=chore(repo): add predefined project files ",
                      f"-f tree={NEW_TREE} ", f"-f parents[]={HEAD} "):
             self.assertIn(part, commit)
         self.assertEqual(commit.count("parents[]"), 1)

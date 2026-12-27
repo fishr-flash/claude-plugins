@@ -6,8 +6,8 @@ from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "repository"
 EXPECTED = {
-    ".devcontainer/devcontainer.json", ".gitignore", "AGENTS.md", "CLAUDE.md",
-    "CONTRIBUTING.md", "docs/architecture.md", "docs/context.md",
+    ".devcontainer/devcontainer.json", ".gitattributes", ".gitignore", "AGENTS.md",
+    "CLAUDE.md", "CONTRIBUTING.md", "docs/architecture.md", "docs/context.md",
     "docs/documentation.md", "docs/glossary.md", "docs/ssot.md",
 }
 
@@ -41,6 +41,15 @@ class TemplatesTest(unittest.TestCase):
                     self.assertIn(path, EXPECTED | {"README.md"})
                     if anchor:
                         self.assertIn(anchor, anchors(self.files[f"{path}.template"]))
+
+    def test_text_files_use_lf(self):
+        self.assertEqual(self.files[".gitattributes.template"], "* text=auto eol=lf\n")
+
+    def test_commit_example_is_conventional(self):
+        text = self.files["CONTRIBUTING.md.template"]
+        example = re.search(r"```text\n(.+?)\n\nRefs: #\d+\n```", text)
+        self.assertIsNotNone(example)
+        self.assertRegex(example[1], r"^[a-z]+\([a-z-]+\): [a-z].*[^.]$")
 
 
 if __name__ == "__main__":
