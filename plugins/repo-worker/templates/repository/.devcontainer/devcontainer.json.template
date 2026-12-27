@@ -1,0 +1,27 @@
+{
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:2": { "version": "24" },
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
+  "remoteUser": "vscode",
+  "containerEnv": {
+    "LANG": "C.UTF-8",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
+  // Именованные тома: вход в Claude Code, Codex и GitHub CLI сохраняется
+  // при пересоздании контейнера. У каждого проекта тома свои.
+  "mounts": [
+    "source=claude-code-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
+    "source=codex-config-${devcontainerId},target=/home/vscode/.codex,type=volume",
+    "source=gh-config-${devcontainerId},target=/home/vscode/.config/gh,type=volume"
+  ],
+  // Новые тома принадлежат root, поэтому сначала меняется их владелец.
+  "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude /home/vscode/.codex /home/vscode/.config && npm install -g @openai/codex",
+  "customizations": {
+    "vscode": {
+      "extensions": ["anthropic.claude-code", "openai.chatgpt", "ms-python.python"]
+    }
+  }
+}

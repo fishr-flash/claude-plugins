@@ -1,6 +1,7 @@
 """Тесты инструмента create_repository.sh. GitHub имитируется поддельным gh."""
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -8,22 +9,27 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "create_repository.sh"
+PLUGIN = Path(__file__).resolve().parent.parent
+SCRIPT = PLUGIN / "scripts" / "create_repository.sh"
+TEMPLATES = PLUGIN / "templates" / "repository"
 BASH = shutil.which("bash")
 
-# Записывает аргументы вызова и отвечает по переменным FAKE_*.
+# Записывает аргументы вызова одной строкой (перевод строки — как \n) и отвечает по переменным FAKE_*.
 FAKE_GH = f"""#!{BASH}
-printf '%s\\n' "$*" >> "$FAKE_LOG"
+args="$*"
+printf '%s\\n' "${{args//$'\\n'/\\\\n}}" >> "$FAKE_LOG"
 case "$*" in
-  *"--method POST"*)
-    printf '%s' "$FAKE_CREATE_OUT"
-    printf '%s' "$FAKE_CREATE_ERR" >&2
-    exit "$FAKE_CREATE_RC" ;;
-  *)
-    printf '%s' "$FAKE_USER_OUT"
-    printf '%s' "$FAKE_USER_ERR" >&2
-    exit "$FAKE_USER_RC" ;;
+  *" user/repos "*) step=CREATE ;;
+  *"/branches/"*) step=BRANCH ;;
+  *"/git/trees "*) step=TREE ;;
+  *"/git/commits "*) step=COMMIT ;;
+  *"/git/refs/heads/"*) step=REF ;;
+  *) step=USER ;;
 esac
+out="FAKE_${{step}}_OUT" err="FAKE_${{step}}_ERR" rc="FAKE_${{step}}_RC"
+printf '%s' "${{!out}}"
+printf '%s' "${{!err}}" >&2
+exit "${{!rc}}"
 """
 
 URL = "https://github.com/owner/notes-app"
@@ -33,8 +39,34 @@ TAKEN = ('{"message":"Repository creation failed.","errors":[{"field":"name",'
          '"message":"name already exists on this account"}],"status":"422"}')
 
 
-def created(name="notes-app", private="true", url=URL):
-    return f"repo_name={name} repo_private={private} repo_url={url}\n"
+HEAD, TREE, NEW_TREE, COMMIT = (char * 40 for char in "abcd")
+STEPS = ["create_repository", "verify_repository", "write_files"]
+
+
+def created(name="notes-app", private="true", url=URL, branch="main"):
+    return (f"repo_name={name} repo_private={private} repo_url={url} "
+            f"repo_branch={branch}\n")
+
+
+def fake_env(**fake):
+    """Ответы поддельного gh: по умолчанию все запросы успешны."""
+    env = {
+        "USER_OUT": USER_OK, "CREATE_OUT": created(),
+        "BRANCH_OUT": f"head_sha={HEAD} tree_sha={TREE}\n",
+        "TREE_OUT": f"new_tree={NEW_TREE}\n",
+        "COMMIT_OUT": f"new_commit={COMMIT}\n",
+        "REF_OUT": f"ref_sha={COMMIT}\n",
+    }
+    for step in ("USER", "CREATE", "BRANCH", "TREE", "COMMIT", "REF"):
+        env[f"{step}_ERR"] = ""
+        env[f"{step}_RC"] = "0"
+    env.update({key.upper(): str(value) for key, value in fake.items()})
+    return {f"FAKE_{key}": value for key, value in env.items()}
+
+
+def template_files(root=TEMPLATES):
+    return {path.relative_to(root).as_posix().removesuffix(".template"): path
+            for path in root.rglob("*") if path.is_file()}
 
 
 class CreateRepositoryTest(unittest.TestCase):
@@ -51,13 +83,7 @@ class CreateRepositoryTest(unittest.TestCase):
     def run_tool(self, *args, script=None, cwd=None, **fake):
         self.log.write_text("", encoding="utf-8")
         # В PATH только поддельный gh: настоящий недоступен ни в одном тесте.
-        env = {
-            "PATH": str(self.bin), "FAKE_LOG": str(self.log),
-            "FAKE_USER_OUT": USER_OK, "FAKE_USER_ERR": "", "FAKE_USER_RC": "0",
-            "FAKE_CREATE_OUT": created(), "FAKE_CREATE_ERR": "",
-            "FAKE_CREATE_RC": "0",
-        }
-        env.update({f"FAKE_{k.upper()}": str(v) for k, v in fake.items()})
+        env = {"PATH": str(self.bin), "FAKE_LOG": str(self.log), **fake_env(**fake)}
         return subprocess.run(
             [BASH, str(script or SCRIPT), *args], capture_output=True, text=True,
             timeout=30, check=False, env=env, cwd=cwd)
@@ -66,7 +92,16 @@ class CreateRepositoryTest(unittest.TestCase):
         return self.log.read_text(encoding="utf-8").splitlines()
 
     def creations(self):
-        return [call for call in self.calls() if "--method POST" in call]
+        return [call for call in self.calls() if " user/repos " in call]
+
+    def copy_plugin(self):
+        """Копия скриптов и заготовок, которую тест может испортить."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name) / "plugin copy"
+        for name in ("scripts", "templates"):
+            shutil.copytree(PLUGIN / name, root / name)
+        return root
 
     def check(self, proc, code, status, reason=None):
         self.assertEqual(proc.returncode, code, proc)
@@ -88,11 +123,10 @@ class CreateRepositoryTest(unittest.TestCase):
         root = self.check(self.run_tool("--name", "notes-app"), 0, "created")
         self.assertEqual(root.findtext("repository/name"), "notes-app")
         self.assertEqual(root.findtext("repository/url"), URL)
-        self.assertEqual(
-            self.steps(root, "done"), ["create_repository", "verify_repository"])
+        self.assertEqual(self.steps(root, "done"), STEPS)
         self.assertEqual(
             [child.tag for child in root], ["status", "repository", "done"])
-        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(len(self.calls()), 6)
         self.assertNotIn("--method", self.calls()[0])
         for part in ("--hostname github.com", " user/repos ", "-f name=notes-app ",
                      "-F private=true", "-F auto_init=true"):
@@ -212,7 +246,7 @@ class CreateRepositoryTest(unittest.TestCase):
                 self.assertEqual(root.findtext("failed_step"), "create_repository")
                 self.assertEqual(
                     self.steps(root, "unconfirmed"), ["create_repository"])
-                self.assertEqual(self.steps(root, "not_done"), ["verify_repository"])
+                self.assertEqual(self.steps(root, "not_done"), STEPS[1:])
                 self.assertIsNone(root.find("done"))
                 self.assertEqual(len(self.creations()), 1)
 
@@ -229,7 +263,98 @@ class CreateRepositoryTest(unittest.TestCase):
                 self.assertEqual(root.findtext("repository/url"), url)
                 self.assertEqual(root.findtext("failed_step"), "verify_repository")
                 self.assertEqual(self.steps(root, "done"), ["create_repository"])
-                self.assertEqual(self.steps(root, "not_done"), ["verify_repository"])
+                self.assertEqual(self.steps(root, "not_done"), STEPS[1:])
+                self.assertEqual(len(self.calls()), 2)
+
+    # Запись набора файлов
+
+    def test_writes_all_templates_in_one_commit(self):
+        self.check(self.run_tool("--name", "notes-app"), 0, "created")
+        branch, tree, commit, ref = self.calls()[2:]
+        self.assertIn(" repos/owner/notes-app/branches/main ", branch)
+        self.assertNotIn("--method", branch)
+
+        self.assertIn("--method POST repos/owner/notes-app/git/trees ", tree)
+        self.assertIn(f"-f base_tree={TREE} ", tree)
+        # Настоящий gh обрабатывает все -f раньше всех -F: при смешении содержимое
+        # досталось бы другому файлу.
+        self.assertNotIn("-F ", tree.split(" -f tree[]")[1])
+        sent = dict(re.findall(
+            r"-f tree\[\]\[path\]=(\S+) -f tree\[\]\[mode\]=100644 "
+            r"-f tree\[\]\[type\]=blob -f tree\[\]\[content\]=(.+?)"
+            r"(?= -f tree\[\]\[path\]=| --jq )", tree))
+        self.assertEqual(tree.count("tree[][path]="), len(sent))
+        self.assertEqual(sent, {
+            name: path.read_text(encoding="utf-8").replace("\n", "\\n")
+            for name, path in template_files().items()})
+
+        self.assertIn("--method POST repos/owner/notes-app/git/commits ", commit)
+        for part in ("-f message=chore(repo): add predefined project files ",
+                     f"-f tree={NEW_TREE} ", f"-f parents[]={HEAD} "):
+            self.assertIn(part, commit)
+        self.assertEqual(commit.count("parents[]"), 1)
+
+        self.assertIn(
+            "--method PATCH repos/owner/notes-app/git/refs/heads/main ", ref)
+        for part in (f"-f sha={COMMIT} ", "-F force=false "):
+            self.assertIn(part, ref)
+
+    def test_uses_the_default_branch_from_github(self):
+        proc = self.run_tool("--name", "notes-app", create_out=created(branch="trunk"))
+        self.check(proc, 0, "created")
+        self.assertIn("/branches/trunk ", self.calls()[2])
+        self.assertIn("/git/refs/heads/trunk ", self.calls()[5])
+
+    def test_unwritten_files_are_partial(self):
+        failure = {"out": "", "err": "gh: Oops (HTTP 500)", "rc": 1}
+        cases = [({"create_out": created(branch=branch)}, 2)
+                 for branch in ("", "a?b", "a/../b")]
+        for number, step in enumerate(("branch", "tree", "commit"), 3):
+            cases.append(({f"{step}_{k}": v for k, v in failure.items()}, number))
+            cases.append(({f"{step}_out": "unexpected"}, number))
+        cases += [({"ref_out": "{}", "ref_err": err, "ref_rc": code}, 6)
+                  for code, err in ((1, "gh: Not a fast forward (HTTP 422)"),
+                                    (1, "gh: Forbidden (HTTP 403)"),
+                                    (4, "run: gh auth login"))]
+        for fake, calls in cases:
+            with self.subTest(fake=fake):
+                root = self.check(self.run_tool("--name", "notes-app", **fake),
+                                  12, "partial", "files_not_written")
+                self.assertEqual(root.findtext("repository/url"), URL)
+                self.assertEqual(root.findtext("failed_step"), "write_files")
+                self.assertEqual(self.steps(root, "done"), STEPS[:2])
+                self.assertEqual(self.steps(root, "not_done"), ["write_files"])
+                self.assertIsNone(root.find("unconfirmed"))
+                self.assertEqual(len(self.calls()), calls)
+
+    def test_unconfirmed_files_are_partial(self):
+        for code, out, err in ((1, "", "timeout"),
+                               (1, "", "gh: Bad Gateway (HTTP 502)"),
+                               (1, "", "gh: Request Timeout (HTTP 408)"),
+                               (0, "", ""),
+                               (0, f"ref_sha={HEAD}\n", "")):
+            with self.subTest(out=out, err=err):
+                root = self.check(
+                    self.run_tool("--name", "notes-app", ref_rc=code, ref_out=out,
+                                  ref_err=err),
+                    12, "partial", "files_unconfirmed")
+                self.assertEqual(root.findtext("failed_step"), "write_files")
+                self.assertEqual(self.steps(root, "done"), STEPS[:2])
+                self.assertEqual(self.steps(root, "unconfirmed"), ["write_files"])
+                self.assertIsNone(root.find("not_done"))
+                self.assertEqual(len(self.calls()), 6)
+
+    def test_missing_template_is_refused_without_calling_gh(self):
+        for name in template_files():
+            for spoil in (Path.unlink, lambda path: path.write_text("")):
+                with self.subTest(name=name, spoil=spoil):
+                    plugin = self.copy_plugin()
+                    spoil(plugin / "templates/repository" / f"{name}.template")
+                    proc = self.run_tool(
+                        "--name", "notes-app",
+                        script=plugin / "scripts/create_repository.sh")
+                    self.check(proc, 10, "refused", "templates_unavailable")
+                    self.assertEqual(self.calls(), [])
 
     def test_gh_output_is_not_disclosed(self):
         proc = self.run_tool(
@@ -240,10 +365,9 @@ class CreateRepositoryTest(unittest.TestCase):
 
     def test_missing_module_is_not_success(self):
         for module in ("is_valid_name.sh", "lib/result.sh", "lib/preflight.sh",
-                       "lib/repository.sh"):
-            with self.subTest(module=module), tempfile.TemporaryDirectory() as tmp:
-                scripts = Path(tmp) / "scripts"
-                shutil.copytree(SCRIPT.parent, scripts)
+                       "lib/repository.sh", "lib/files.sh"):
+            with self.subTest(module=module):
+                scripts = self.copy_plugin() / "scripts"
                 (scripts / module).unlink()
                 proc = self.run_tool(
                     "--name", "notes-app", script=scripts / "create_repository.sh")
@@ -252,8 +376,7 @@ class CreateRepositoryTest(unittest.TestCase):
 
     def test_output_failure_is_not_success(self):
         env = dict(os.environ, FAKE_LOG=str(self.log), PATH=str(self.bin),
-                   FAKE_USER_OUT=USER_OK, FAKE_USER_ERR="", FAKE_USER_RC="0",
-                   FAKE_CREATE_OUT=created(), FAKE_CREATE_ERR="", FAKE_CREATE_RC="0")
+                   **fake_env())
         proc = subprocess.run(
             [BASH, "-c", f'"{BASH}" "$1" --name notes-app >&-', "bash", str(SCRIPT)],
             capture_output=True, timeout=30, check=False, env=env)

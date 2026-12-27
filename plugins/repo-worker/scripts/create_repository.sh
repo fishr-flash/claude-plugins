@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Создаёт приватный репозиторий GitHub с README в аккаунте пользователя gh.
+# Создаёт приватный репозиторий GitHub с README и набором файлов из templates/repository
+# в аккаунте пользователя gh.
 # Вызов: bash create_repository.sh --name <имя>
 # Результат: XML в stdout; код 0 — created, 10 — refused, 11 — invalid_arguments,
 # 12 — partial, 13 — unknown. Любой другой код — сбой инструмента.
@@ -16,6 +17,8 @@ SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 . "$SCRIPT_DIR/lib/preflight.sh" || exit 1
 # shellcheck source=lib/repository.sh
 . "$SCRIPT_DIR/lib/repository.sh" || exit 1
+# shellcheck source=lib/files.sh
+. "$SCRIPT_DIR/lib/files.sh" || exit 1
 
 # Отладочный вывод и цвета gh исказили бы разбираемый ответ.
 unset GH_DEBUG GH_FORCE_TTY
@@ -23,6 +26,7 @@ unset GH_DEBUG GH_FORCE_TTY
 REPO_NAME=""
 REPO_URL=""
 REPO_PRIVATE=""
+REPO_BRANCH=""
 FAILED_STEP=""
 STEP_REASON=""
 STEP_MESSAGE=""
@@ -49,6 +53,7 @@ if ! is_valid_name "$requested_name"; then
   finish 10 refused
 fi
 
+check_templates || finish 10 refused
 check_environment || finish 10 refused
 
 REPO_NAME=$requested_name
@@ -59,16 +64,31 @@ case "$?" in
   *)
     FAILED_STEP="create_repository"
     UNCONFIRMED="create_repository"
-    NOT_DONE="verify_repository"
+    NOT_DONE="verify_repository write_files"
     finish 13 unknown
     ;;
 esac
 
 if ! verify_repository "$requested_name"; then
   FAILED_STEP="verify_repository"
-  NOT_DONE="verify_repository"
+  NOT_DONE="verify_repository write_files"
   finish 12 partial
 fi
-
 DONE="$DONE verify_repository"
+
+write_files
+case "$?" in
+  0) DONE="$DONE write_files" ;;
+  1)
+    FAILED_STEP="write_files"
+    NOT_DONE="write_files"
+    finish 12 partial
+    ;;
+  *)
+    FAILED_STEP="write_files"
+    UNCONFIRMED="write_files"
+    finish 12 partial
+    ;;
+esac
+
 finish 0 created
