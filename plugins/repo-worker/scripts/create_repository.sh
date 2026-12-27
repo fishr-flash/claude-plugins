@@ -1,47 +1,74 @@
 #!/usr/bin/env bash
-# Инструмент-заглушка создания репозитория: операций не выполняет.
+# Создаёт приватный репозиторий GitHub с README в аккаунте пользователя gh.
 # Вызов: bash create_repository.sh --name <имя>
-# Результат: XML в stdout, код 0. Ошибка параметров: сообщение в stderr, код 2.
-# Совместим с bash 3.2. Внешних команд не использует.
+# Результат: XML в stdout; код 0 — created, 10 — refused, 11 — invalid_arguments,
+# 12 — partial, 13 — unknown. Любой другой код — сбой инструмента.
+# Совместим с bash 3.2. Из внешних команд использует только gh.
 
-# В bash 5.2+ опция patsub_replacement по умолчанию включена и придаёт `&` в замене
-# смысл найденного фрагмента; в bash 3.2 опции нет.
-shopt -u patsub_replacement 2>/dev/null || true
+SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
+[ "$SCRIPT_DIR" = "${BASH_SOURCE[0]}" ] && SCRIPT_DIR=.
 
-fail() {
-  echo "create_repository: $1" >&2
-  exit 2
+# shellcheck source=is_valid_name.sh
+. "$SCRIPT_DIR/is_valid_name.sh" || exit 1
+# shellcheck source=lib/result.sh
+. "$SCRIPT_DIR/lib/result.sh" || exit 1
+# shellcheck source=lib/preflight.sh
+. "$SCRIPT_DIR/lib/preflight.sh" || exit 1
+# shellcheck source=lib/repository.sh
+. "$SCRIPT_DIR/lib/repository.sh" || exit 1
+
+# Отладочный вывод и цвета gh исказили бы разбираемый ответ.
+unset GH_DEBUG GH_FORCE_TTY
+
+REPO_NAME=""
+REPO_URL=""
+REPO_PRIVATE=""
+FAILED_STEP=""
+STEP_REASON=""
+STEP_MESSAGE=""
+DONE=""
+UNCONFIRMED=""
+NOT_DONE=""
+
+invalid_arguments() {
+  STEP_REASON=$1
+  STEP_MESSAGE=$2
+  finish 11 invalid_arguments
 }
 
-xml_escape() {
-  local s=$1
-  s=${s//&/&amp;}
-  s=${s//</&lt;}
-  s=${s//>/&gt;}
-  printf '%s' "$s"
-}
+[ "$#" -gt 0 ] || invalid_arguments missing_name "Parameter --name is required"
+[ "$1" = "--name" ] || invalid_arguments unexpected_argument "Only --name is accepted"
+[ "$#" -gt 1 ] || invalid_arguments missing_value "Parameter --name requires a value"
+[ "$#" -eq 2 ] || invalid_arguments unexpected_argument "Only one --name is accepted"
+[ -n "$2" ] || invalid_arguments empty_name "Parameter --name must not be empty"
 
-name=""
-have_name=0
+requested_name=$2
 
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --name)
-      [ "$#" -ge 2 ] || fail "parameter --name requires a value"
-      name="$2"
-      have_name=1
-      shift 2
-      ;;
-    *)
-      fail "unknown parameter: $1"
-      ;;
-  esac
-done
+if ! is_valid_name "$requested_name"; then
+  STEP_REASON="invalid_name"
+  finish 10 refused
+fi
 
-[ "$have_name" -eq 1 ] || fail "parameter --name is required"
-[ -n "$name" ] || fail "parameter --name must not be empty"
+check_environment || finish 10 refused
 
-escaped_name=$(xml_escape "$name") || fail "cannot escape name"
-[ -n "$escaped_name" ] || fail "escaped name is empty"
+REPO_NAME=$requested_name
+create_repository "$requested_name"
+case "$?" in
+  0) DONE="create_repository" ;;
+  1) finish 10 refused ;;
+  *)
+    FAILED_STEP="create_repository"
+    UNCONFIRMED="create_repository"
+    NOT_DONE="verify_repository"
+    finish 13 unknown
+    ;;
+esac
 
-printf '<result>\n  <status>stub</status>\n  <name>%s</name>\n</result>\n' "$escaped_name"
+if ! verify_repository "$requested_name"; then
+  FAILED_STEP="verify_repository"
+  NOT_DONE="verify_repository"
+  finish 12 partial
+fi
+
+DONE="$DONE verify_repository"
+finish 0 created
